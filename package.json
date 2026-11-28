@@ -22,7 +22,10 @@
     "setup": "node --env-file-if-exists=.env.local scripts/setup.ts",
     "crawl": "node --env-file-if-exists=.env.local scripts/crawl.ts",
     "test": "node --test tests/*.test.ts",
-    "evaluate": "node --env-file-if-exists=.env.local scripts/evaluate.ts"
+    "evaluate": "node --env-file-if-exists=.env.local --import tsx scripts/evaluate.ts",
+    "evaluate:smoke": "node --env-file-if-exists=.env.local --import tsx scripts/evaluate-smoke.ts",
+    "evaluate:prepare": "node --env-file-if-exists=.env.local --import tsx scripts/prepare-evaluation.ts",
+    "evaluate:report": "node --env-file-if-exists=.env.local --import tsx scripts/evaluate-report.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",

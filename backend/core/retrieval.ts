@@ -119,12 +119,11 @@ export async function search(identity: Identity, options: Options) {
     latencyMs: Math.round(performance.now() - started), scoreType: options.rerank ? 'rerank' : options.mode === 'hybrid' ? 'rrf' : 'cosine' };
 }
 
-export async function answer(identity: Identity, options: Options, requestedModel: unknown) {
+export async function answerFromRetrieval(identity: Identity, options: Options, retrieval: Awaited<ReturnType<typeof search>>, requestedModel: unknown) {
   const started = performance.now();
   const allowed = models();
   const model = requestedModel ?? allowed[0];
   if (typeof model !== 'string' || !allowed.includes(model)) throw new AppError(400, 'invalid_model', 'Choose an available answer model.');
-  const retrieval = await search(identity, options);
   const threshold = Number(process.env.CONFIDENCE_THRESHOLD || 0.55);
   if (!Number.isFinite(threshold) || threshold < 0 || threshold > 1) {
     throw new AppError(503, 'invalid_threshold', 'Set CONFIDENCE_THRESHOLD between 0 and 1.');
@@ -150,6 +149,11 @@ export async function answer(identity: Identity, options: Options, requestedMode
   if (!text || /^NOT_FOUND[.!]?$/i.test(text) || !ids.length || ids.some(id => id < 1 || id > evidence.length)) return empty();
   return { ...retrieval, answer: text, citations: ids.map(id => ({ id, ...retrieval.results[id - 1] })),
     model, latencyMs: Math.round(performance.now() - started) };
+}
+
+export async function answer(identity: Identity, options: Options, requestedModel: unknown) {
+  const retrieval = await search(identity, options);
+  return answerFromRetrieval(identity, options, retrieval, requestedModel);
 }
 
 export async function getSource(identity: Identity, id: string) {

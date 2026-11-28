@@ -11,7 +11,7 @@ export interface Source { title: string; url?: string; path?: string }
 export interface KnowledgeDocument {
   _id: string; tenantId: string; collectionId: string; visibility: string[]; version: string; sourceType: string;
   embeddingModel: string; checksum: string; source: Source; chunkCount: number; createdAt: Date; updatedAt: Date;
-  status: 'pending' | 'indexed';
+  status: 'pending' | 'indexed'; indexedAt?: Date;
 }
 export interface Chunk extends Passage {
   _id: string; documentId: string; tenantId: string; collectionId: string; visibility: string[];
@@ -188,7 +188,8 @@ export async function refreshStatus(identity: Identity, id: string) {
   if (Number(queryable?.count) !== document.chunkCount || Number(lexical?.count?.total) !== document.chunkCount) {
     return { documentId: id, status: 'pending' };
   }
-  const update = await documents().updateOne({ _id: id, version: document.version, ...tenantFilter(identity) }, { $set: { status: 'indexed' } });
+  const update = await documents().updateOne({ _id: id, version: document.version, ...tenantFilter(identity) },
+    { $set: { status: 'indexed', indexedAt: new Date() } });
   return { documentId: id, status: update.matchedCount ? 'indexed' : 'pending' };
 }
 

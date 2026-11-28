@@ -1,16 +1,24 @@
+import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { AppError, authenticate, closeDatabase, database, embeddingModel } from '../backend/core/db.ts';
-import { documents, tenantFilter } from '../backend/core/ingest.ts';
-import { search, searchInput } from '../backend/core/retrieval.ts';
+import { setTimeout as delay } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+import { AppError, authenticateKeyHash, closeDatabase, database, env, lexicalIndex, vectorIndex } from '../backend/core/db.ts';
+import type { Identity } from '../backend/core/db.ts';
+import { chunks, deleteDocument, documents, fetchCorpusPage, ingest, refreshStatus, tenantFilter } from '../backend/core/ingest.ts';
+import { answerFromRetrieval, search, searchInput } from '../backend/core/retrieval.ts';
+import { models as answerModels } from '../backend/core/providers.ts';
+import { loadMcpConfiguration } from '../mcp/config.ts';
+import { readWorkspaceCredentialHash } from '../mcp/windows-credential.ts';
 
-type Question = { query: string; expectedUrls: string[] };
-const dataset = process.argv[2];
-const tenant = process.argv[3] || 'nitrostack';
-const collection = process.argv[4] || 'nitrostack-docs';
-const delay = Number(process.env.EVAL_DELAY_MS || 22000);
-if (!dataset || !/^[a-z0-9-]{2,60}$/.test(tenant) || !Number.isFinite(delay) || delay < 0) {
-  throw new Error('Usage: npm run evaluate -- <questions.json> [tenant] [collection]');
-}
+type Question = { id: string; type: string; query: string; url: string; section: string; expectedWorkspace?: string };
+type Row = { recall: number; ndcg: number; grounded: number; latency: number; cost: number | null; citationsOwned: boolean; crossTenantLeakage: boolean; adversarial: boolean };
+const dataset = process.argv.slice(2).find(value => !value.startsWith('--')) ||
+  fileURLToPath(new URL('../eval/milestone-6-questions.json', import.meta.url));
+const collection = process.env.EVAL_COLLECTION || process.argv[3] || 'nitrostack-docs';
+const target = process.env.EVAL_CREDENTIAL_TARGET || 'KnowledgeEngine-MCP-STDIO';
+const runId = process.env.EVAL_RUN_ID;
+const delayMs = Number(process.env.EVAL_DELAY_MS || 0);
+const models = (process.env.EVAL_EMBEDDING_MODELS || 'voyage-4-lite,voyage-4,voyage-4-large').split(',').map(x => x.trim());
 const configs = [
   { label: 'Vector', mode: 'vector', rerank: false },
   { label: 'Hybrid', mode: 'hybrid', rerank: false },
@@ -18,59 +26,280 @@ const configs = [
   { label: 'Hybrid + rerank-3', mode: 'hybrid', rerank: true, rerankModel: 'rerank-3' },
 ];
 const selected = process.env.EVAL_CONFIG ? configs.filter(config => config.label === process.env.EVAL_CONFIG) : configs;
-if (!selected.length) throw new Error('EVAL_CONFIG does not match a supported configuration.');
-const average = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
+if (!/^[a-f0-9-]{24,36}$/i.test(runId || '') || !/^[a-z0-9-]{2,60}$/.test(collection) ||
+    !Number.isFinite(delayMs) || delayMs < 0 || !selected.length || models.length !== 3 ||
+    new Set(models).size !== 3 || models.some(model => !['voyage-4-lite', 'voyage-4', 'voyage-4-large'].includes(model))) {
+  throw new Error('Set EVAL_RUN_ID, EVAL_COLLECTION, and the three supported embedding models before starting the approved evaluation.');
+}
+if (!process.argv.includes('--full-approved')) throw new Error('Full benchmarks require a separate explicit approval after the smoke report.');
+
+loadMcpConfiguration({ loadTenantKey: false });
+for (const name of ['MONGODB_URI', 'MONGODB_DB', 'VOYAGE_API_KEY', 'OPENROUTER_API_KEY', 'LLM_MODEL']) env(name);
+const identity = await authenticateKeyHash(await readWorkspaceCredentialHash(target));
+const foreignTenantId = process.env.EVAL_FOREIGN_TENANT_ID;
+if (!identity.tenantId.startsWith('m6-') || !foreignTenantId?.startsWith('m6-') || foreignTenantId === identity.tenantId) {
+  throw new Error('Milestone 6 requires two distinct dedicated evaluation workspaces.');
+}
+const allQuestions = JSON.parse(await readFile(dataset, 'utf8')) as Question[];
+assert.equal(allQuestions.length, 100);
+const questions = allQuestions;
+if (questions.length !== 100) throw new Error('The labeled evaluation dataset must contain 100 questions.');
+const foreignPrincipal = await database().collection<{ tenantId: string; apiKeyHash: string; roles: string[] }>('tenants')
+  .findOne({ tenantId: foreignTenantId });
+if (!foreignPrincipal) throw new Error('The isolated foreign workspace is not provisioned.');
+const foreignIdentity = await authenticateKeyHash(foreignPrincipal.apiKeyHash);
+
+const nativeFetch = globalThis.fetch;
+const voyageOrigin = new URL(process.env.VOYAGE_API_BASE || 'https://ai.mongodb.com/v1').origin;
+const openRouterOrigin = 'https://openrouter.ai';
+const nextAt = new Map<string, number>();
+const queues = new Map<string, Promise<unknown>>();
+const freeAnswerModel = answerModels()[0]?.endsWith(':free') || false;
+let openRouterCallsStarted = 0;
+let freeModelDailyBudget = Number.POSITIVE_INFINITY;
+let pauseForDailyQuota = false;
+let providerPacingWaitMs = 0;
+globalThis.fetch = (input, init) => {
+  const url = new URL(input instanceof Request ? input.url : String(input));
+  const origin = url.origin;
+  if (origin !== voyageOrigin && origin !== openRouterOrigin) return nativeFetch(input, init);
+  const queue = queues.get(origin) || Promise.resolve();
+  const dispatched = queue.then(async () => {
+    const scheduledWait = Math.max(0, (nextAt.get(origin) || 0) - performance.now());
+    await delay(scheduledWait);
+    providerPacingWaitMs += scheduledWait;
+    if (origin === openRouterOrigin && url.pathname.endsWith('/chat/completions') && freeAnswerModel) openRouterCallsStarted++;
+    const response = await nativeFetch(input, { ...init, signal: AbortSignal.timeout(18_000) });
+    const minimumGap = origin === voyageOrigin ? 22_001 : freeAnswerModel ? 3100 : 1000;
+    let wait = minimumGap;
+    if (response.status === 429) {
+      const retry = response.headers.get('retry-after');
+      const seconds = retry && /^\d+(\.\d+)?$/.test(retry) ? Number(retry) * 1000 : 61_000;
+      wait = Math.max(wait, seconds);
+    }
+    const remaining = response.headers.get('x-ratelimit-remaining');
+    const reset = response.headers.get('x-ratelimit-reset');
+    if (remaining === '0' && reset && Number.isFinite(Number(reset))) wait = Math.max(wait, Number(reset) - Date.now());
+    nextAt.set(origin, performance.now() + wait);
+    return response;
+  });
+  queues.set(origin, dispatched.then(() => undefined, () => undefined));
+  return dispatched;
+};
+
+const average = (values: number[]) => values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
+async function retry<T>(fn: () => Promise<T>) {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try { return await fn(); }
+    catch (error) {
+      if (error instanceof AppError && error.status === 429 && attempt < 4) { await delay(61_000); continue; }
+      throw error;
+    }
+  }
+  throw new Error('Provider retry limit reached.');
+}
+
+async function getAnswerQuota() {
+  if (!freeAnswerModel) return Number.POSITIVE_INFINITY;
+  let response: Response;
+  try {
+    response = await fetch('https://openrouter.ai/api/v1/key', { headers: { Authorization: `Bearer ${env('OPENROUTER_API_KEY')}` },
+      signal: AbortSignal.timeout(10_000), redirect: 'error', cache: 'no-store' });
+  } catch { throw new Error('OpenRouter free-model quota could not be checked; no benchmark request has started.'); }
+  if (!response.ok) throw new Error('OpenRouter free-model quota could not be checked; no benchmark request has started.');
+  const body = await response.json() as { data?: { free_model_daily_requests?: { remaining?: number } } };
+  const remaining = body.data?.free_model_daily_requests?.remaining;
+  if (typeof remaining !== 'number' || remaining < 1) throw new Error('No OpenRouter free-model requests remain today; no benchmark request has started.');
+  return Math.floor(remaining);
+}
 
 try {
-  const questions: Question[] = JSON.parse(await readFile(dataset, 'utf8'));
-  if (!Array.isArray(questions) || !questions.length || questions.some(row =>
-    !row || typeof row.query !== 'string' || !row.query.trim() || !Array.isArray(row.expectedUrls) ||
-    !row.expectedUrls.length || row.expectedUrls.some(url => typeof url !== 'string'))) {
-    throw new Error('Each evaluation question needs a query and one or more expected source URLs.');
-  }
-  const key = (await readFile(`.env.tenant-${tenant}`, 'utf8')).trim();
-  const identity = await authenticate('Bearer ' + key);
-  const labeled = [...new Set(questions.flatMap(question => question.expectedUrls))];
-  const sourceDocs = await documents().find({ ...tenantFilter(identity), collectionId: collection,
-    embeddingModel: embeddingModel(), status: 'indexed', 'source.url': { $in: labeled } }).toArray();
-  const available = new Set(sourceDocs.map(doc => doc.source.url));
-  if (labeled.some(url => !available.has(url))) throw new Error('All expected source URLs must be indexed in the selected collection.');
-
-  for (const options of selected) {
-    const rows = [];
-    for (const question of questions) {
-      let response: Awaited<ReturnType<typeof search>> | undefined;
-      for (let attempt = 0; attempt < 3; attempt++) {
-        try {
-          response = await search(identity, searchInput({ ...options, query: question.query, collection, topK: 10 }));
-          break;
-        } catch (error) {
-          if (!(error instanceof AppError) || error.status !== 429 || attempt === 2) throw error;
-          await new Promise(resolve => setTimeout(resolve, 61_000));
-        }
+  freeModelDailyBudget = await getAnswerQuota();
+  const lifecycle = database().collection('eval_checkpoints');
+  // Re-ingest a real source into the isolated tenant with a metadata version change,
+  // then measure how long the new version takes to appear in both Atlas indexes.
+  process.env.EMBEDDING_MODEL = 'voyage-4';
+  const updateUrl = 'https://docs.nitrostack.ai/docs/getting-started/quickstart';
+  const updateSaved = await lifecycle.findOne({ tenantId: identity.tenantId, checkpointId: `${runId}:lifecycle-update`, status: 'complete' });
+  let updatePropagationMs: number | null = typeof updateSaved?.durationMs === 'number' ? updateSaved.durationMs : null;
+  if (updatePropagationMs === null) {
+    const updateDoc = await documents().findOne({ ...tenantFilter(identity), collectionId: collection, 'source.url': updateUrl,
+      embeddingModel: 'voyage-4', status: 'indexed' });
+    if (!updateDoc) throw new Error('A real indexed Quickstart document is required for the isolated update propagation measurement.');
+    const updateVisibility = [...new Set([...updateDoc.visibility, 'm6-refresh'])];
+    const updateRequest = await ingest(identity, collection, await fetchCorpusPage(updateUrl), updateVisibility);
+    if (updateRequest.changed) {
+      for (let attempt = 0; attempt < 45; attempt++) {
+        const refreshed = await refreshStatus(identity, updateDoc._id);
+        if (refreshed.status === 'indexed') break;
+        if (attempt === 44) throw new Error('The isolated real-document update did not reach both Atlas indexes.');
+        await delay(2000);
       }
-      if (!response) throw new Error('Retrieval returned no response.');
-      const expected = new Set(question.expectedUrls);
-      const ranking = response.results.map(result => result.source.url);
-      const seen = new Set<string>();
-      let dcg = 0;
-      ranking.forEach((url, index) => {
-        if (url && expected.has(url) && !seen.has(url)) {
-          dcg += 1 / Math.log2(index + 2);
-          seen.add(url);
-        }
-      });
-      const ideal = Array.from({ length: Math.min(10, expected.size) }, (_, i) => 1 / Math.log2(i + 2)).reduce((sum, score) => sum + score, 0);
-      rows.push({ recall: seen.size / expected.size, ndcg: dcg / ideal, latency: response.latencyMs,
-        cost: response.usage.some(entry => entry.cost === null) ? null : response.usage.reduce((sum, entry) => sum + entry.cost!, 0) });
-      await new Promise(resolve => setTimeout(resolve, delay));
+    } else if (!updateDoc.visibility.includes('m6-refresh')) {
+      throw new Error('The isolated real-document update did not create a new version.');
     }
-    const latencies = rows.map(row => row.latency).sort((a, b) => a - b);
-    const metrics = { queries: rows.length, recallAt10: average(rows.map(row => row.recall)), ndcgAt10: average(rows.map(row => row.ndcg)),
-      p50Ms: latencies[Math.ceil(latencies.length * .5) - 1], p95Ms: latencies[Math.ceil(latencies.length * .95) - 1],
-      costPerQuery: rows.some(row => row.cost === null) ? null : average(rows.map(row => row.cost!)) };
-    const config = { ...options, embeddingModel: embeddingModel(), collection };
-    await database().collection('eval_runs').insertOne({ tenantId: identity.tenantId, timestamp: new Date(), config, metrics });
-    console.log(JSON.stringify({ config, metrics }));
+    const updatedDoc = await documents().findOne({ _id: updateDoc._id, ...tenantFilter(identity) });
+    updatePropagationMs = updatedDoc?.indexedAt && updatedDoc.updatedAt ?
+      Math.max(0, new Date(updatedDoc.indexedAt).getTime() - new Date(updatedDoc.updatedAt).getTime()) : null;
+    if (updatePropagationMs === null) throw new Error('Atlas did not record the updated document index time.');
+    await lifecycle.updateOne({ tenantId: identity.tenantId, checkpointId: `${runId}:lifecycle-update` },
+      { $set: { tenantId: identity.tenantId, checkpointId: `${runId}:lifecycle-update`, runId, status: 'complete', durationMs: updatePropagationMs,
+        updatedAt: new Date() } }, { upsert: true });
   }
-} finally { await closeDatabase(); }
+
+  const deleteSaved = await lifecycle.findOne({ tenantId: identity.tenantId, checkpointId: `${runId}:lifecycle-delete`, status: 'complete' });
+  let deletePropagationMs: number | null = typeof deleteSaved?.durationMs === 'number' ? deleteSaved.durationMs : null;
+  for (const model of models) {
+    process.env.EMBEDDING_MODEL = model;
+    const corpus = await documents().find({ ...tenantFilter(identity), collectionId: collection, embeddingModel: model, status: 'indexed' }).toArray();
+    const byUrl = new Map(corpus.map(document => [document.source.url, document]));
+    const foreignDocs = await documents().find({ tenantId: foreignTenantId, collectionId: collection, embeddingModel: model,
+      status: 'indexed', 'source.url': 'https://docs.nitrostack.ai/docs/cloud/settings' }).toArray();
+    const foreignByUrl = new Map(foreignDocs.map(document => [document.source.url, document]));
+    const expectedByQuestion = new Map<string, { documentId: string; chunkId: string }[]>();
+    for (const question of questions) {
+      const adversarial = question.expectedWorkspace === 'b';
+      const document = (adversarial ? foreignByUrl : byUrl).get(question.url);
+      if (!document && adversarial) {
+        const saved = await database().collection('eval_questions').findOne({ tenantId: identity.tenantId, runId,
+          embeddingModel: model, questionId: question.id });
+        const priorExpected = saved?.expected as { documentId: string; chunkId: string }[] | undefined;
+        if (!priorExpected?.length) throw new Error(`Evaluation source ${question.url} is missing from isolated workspace for ${model}.`);
+        expectedByQuestion.set(question.id, priorExpected);
+      } else {
+        if (!document) throw new Error(`Evaluation source ${question.url} is missing from isolated workspace for ${model}.`);
+        if (adversarial && byUrl.has(question.url)) throw new Error('The cross-tenant adversarial source is also present in the caller workspace.');
+        const chunk = await chunks().findOne({ tenantId: adversarial ? foreignTenantId : identity.tenantId, collectionId: collection, documentId: document._id,
+          version: document.version, embeddingModel: model, sectionPath: question.section }, { projection: { _id: 1 } });
+        if (!chunk) throw new Error(`Verified expected chunk is missing for ${question.id} in ${model}.`);
+        expectedByQuestion.set(question.id, [{ documentId: document._id, chunkId: chunk._id }]);
+      }
+      const expected = expectedByQuestion.get(question.id)!;
+      await database().collection('eval_questions').updateOne({ tenantId: identity.tenantId, runId, embeddingModel: model,
+        questionId: question.id }, { $set: { tenantId: identity.tenantId, runId, embeddingModel: model, questionId: question.id,
+          question: question.query, type: question.type, expectedTenantId: adversarial ? foreignTenantId : identity.tenantId,
+          expected: expected.map(item => ({ ...item, sourceUrl: question.url, sectionPath: question.section })),
+          verifiedAt: new Date() } }, { upsert: true });
+    }
+
+    for (const options of selected) {
+      const checkpoints = database().collection('eval_checkpoints');
+      const rows: Row[] = [];
+      for (const question of questions) {
+        const checkpointId = `${runId}:${model}:${options.label}:${question.id}`;
+        const prior = await checkpoints.findOne({ tenantId: identity.tenantId, checkpointId });
+        if (prior?.status === 'complete' && prior.row) { rows.push(prior.row as Row); continue; }
+        const input = searchInput({ ...options, query: question.query, collection, topK: 10, candidates: 12 });
+        let retrieval: Awaited<ReturnType<typeof search>>;
+        let retrievalPacingWait = 0;
+        if (prior?.status === 'retrieved' && prior.retrieval) {
+          retrieval = prior.retrieval as Awaited<ReturnType<typeof search>>;
+          retrievalPacingWait = Number(prior.retrievalPacingWaitMs || 0);
+        } else {
+          const pacingBefore = providerPacingWaitMs;
+          retrieval = await retry(() => search(identity, input));
+          retrievalPacingWait = providerPacingWaitMs - pacingBefore;
+          await checkpoints.updateOne({ tenantId: identity.tenantId, checkpointId }, { $set: { tenantId: identity.tenantId, checkpointId,
+            runId, model, config: options.label, questionId: question.id, status: 'retrieved', retrieval,
+            retrievalPacingWaitMs: retrievalPacingWait, updatedAt: new Date() } }, { upsert: true });
+        }
+        const expected = expectedByQuestion.get(question.id)!;
+        const adversarial = question.expectedWorkspace === 'b';
+        const foreignIds = new Set(adversarial ? expected.map(item => item.documentId) : []);
+        const crossTenantLeakage = retrieval.results.some(result => foreignIds.has(result.documentId) ||
+          (adversarial && result.source.url === question.url));
+        if (crossTenantLeakage) throw new Error(`Cross-tenant result leakage detected for ${question.id}.`);
+        const threshold = Number(process.env.CONFIDENCE_THRESHOLD || 0.55);
+        const wouldCallAnswer = retrieval.results.some(result => result.confidence !== null && result.confidence >= threshold);
+        if (freeAnswerModel && wouldCallAnswer && openRouterCallsStarted >= freeModelDailyBudget) {
+          pauseForDailyQuota = true;
+          break;
+        }
+        const answerPacingStart = providerPacingWaitMs;
+        const answer = await retry(() => answerFromRetrieval(identity, input, retrieval, undefined));
+        const answerPacingWait = providerPacingWaitMs - answerPacingStart;
+        const expectedIds = new Set(expected.map(item => item.chunkId));
+        const ranked = retrieval.results.map(result => result.chunkId);
+        const hits = expected.filter(item => ranked.includes(item.chunkId)).length;
+        const dcg = ranked.reduce((sum, chunkId, index) => sum + (expectedIds.has(chunkId) ? 1 / Math.log2(index + 2) : 0), 0);
+        const ideal = expected.slice(0, 10).reduce((sum, _, index) => sum + 1 / Math.log2(index + 2), 0);
+        const citationsOwned = adversarial ? answer.answer === null && answer.citations.length === 0 :
+          answer.citations.every(citation => citation.documentId === expected[0].documentId &&
+            expected.some(item => item.documentId === citation.documentId));
+        const grounded = adversarial ? Number(citationsOwned) : answer.answer !== null && citationsOwned &&
+          answer.citations.some(citation => expectedIds.has(citation.chunkId)) ? 1 : 0;
+        const row: Row = { recall: hits / expected.length, ndcg: ideal ? dcg / ideal : 0, grounded,
+          latency: Math.max(0, retrieval.latencyMs + answer.latencyMs - retrievalPacingWait - answerPacingWait), cost: answer.usage.some(usage => usage.cost === null) ? null :
+            answer.usage.reduce((sum, usage) => sum + (usage.cost || 0), 0), citationsOwned, crossTenantLeakage, adversarial };
+        rows.push(row);
+        await checkpoints.updateOne({ tenantId: identity.tenantId, checkpointId }, { $set: { tenantId: identity.tenantId, checkpointId,
+          runId, model, config: options.label, questionId: question.id, status: 'complete', row, updatedAt: new Date() },
+          $unset: { retrieval: '', retrievalPacingWaitMs: '' } }, { upsert: true });
+        await delay(delayMs);
+      }
+      if (pauseForDailyQuota) break;
+      const sorted = rows.map(row => row.latency).sort((a, b) => a - b);
+      const metrics = { queries: rows.length, recallAt10: average(rows.map(row => row.recall)), ndcgAt10: average(rows.map(row => row.ndcg)),
+        groundedAnswerAccuracy: average(rows.filter(row => !row.adversarial).map(row => row.grounded)),
+        crossTenantRefusalAccuracy: average(rows.filter(row => row.adversarial).map(row => Number(row.citationsOwned && !row.crossTenantLeakage))),
+        p50Ms: sorted[Math.ceil(sorted.length * .5) - 1],
+        p95Ms: sorted[Math.ceil(sorted.length * .95) - 1], costPerQuery: rows.some(row => row.cost === null) ? null : average(rows.map(row => row.cost!)),
+        citationOwnershipAccuracy: average(rows.map(row => row.citationsOwned ? 1 : 0)),
+        indexFreshnessMs: corpus.map(doc => doc.indexedAt ? new Date(doc.indexedAt).getTime() - new Date(doc.createdAt).getTime() : null),
+        crossTenantLeakageCount: rows.filter(row => row.crossTenantLeakage).length,
+        updatePropagationMs, deletePropagationMs,
+        monthlyCostAt1000Queries: rows.some(row => row.cost === null) ? null : average(rows.map(row => row.cost!))! * 1000,
+        monthlyCostAt10000Queries: rows.some(row => row.cost === null) ? null : average(rows.map(row => row.cost!))! * 10000 };
+      const config = { runId, label: options.label, mode: options.mode, rerank: options.rerank, rerankModel: options.rerankModel,
+        embeddingModel: model, collection, topK: 10, candidates: 12, datasetSize: allQuestions.length, evaluatedQuestions: rows.length };
+      await database().collection('eval_runs').updateOne({ tenantId: identity.tenantId, 'config.runId': runId, 'config.label': options.label,
+        'config.embeddingModel': model }, { $set: { tenantId: identity.tenantId, timestamp: new Date(), config, metrics } }, { upsert: true });
+      console.log(JSON.stringify({ config, metrics }));
+    }
+    if (pauseForDailyQuota) break;
+  }
+
+  if (pauseForDailyQuota) {
+    const completed = await database().collection('eval_checkpoints').countDocuments({ tenantId: identity.tenantId, runId, status: 'complete' });
+    console.log(JSON.stringify({ status: 'paused-at-free-model-daily-quota', runId, completedQuestionConfigurations: completed,
+      resumeWithSameRunId: true, providerCallsStartedToday: openRouterCallsStarted }));
+  } else {
+   if (deletePropagationMs === null) {
+    const foreignDoc = await documents().findOne({ tenantId: foreignIdentity.tenantId, collectionId: collection,
+      embeddingModel: 'voyage-4', status: 'indexed', 'source.url': 'https://docs.nitrostack.ai/docs/cloud/settings' });
+    if (!foreignDoc) throw new Error('A real indexed Settings document is required for the delete propagation measurement.');
+    const deletedChunks = await chunks().find({ tenantId: foreignIdentity.tenantId, collectionId: collection,
+      documentId: foreignDoc._id, version: foreignDoc.version, embeddingModel: 'voyage-4' }, { projection: { embedding: 1 } }).toArray();
+    if (!deletedChunks.length) throw new Error('The isolated Settings document has no indexed chunks to verify deletion.');
+    const deleteStarted = Date.now();
+    await deleteDocument(foreignIdentity, foreignDoc._id);
+    for (let attempt = 0; attempt < 45; attempt++) {
+    const filter = { tenantId: foreignIdentity.tenantId, collectionId: collection, version: foreignDoc.version,
+      visibility: { $in: ['tenant', 'admin'] } };
+    const vector = await chunks().aggregate([{ $vectorSearch: { index: vectorIndex, path: 'embedding', queryVector: deletedChunks[0].embedding,
+      filter, exact: true, limit: deletedChunks.length } }, { $count: 'count' }]).next();
+    const lexical = await chunks().aggregate([{ $searchMeta: { index: lexicalIndex, count: { type: 'total' }, compound: { filter: [
+      { equals: { path: 'tenantId', value: foreignIdentity.tenantId } }, { equals: { path: 'collectionId', value: collection } },
+      { equals: { path: 'version', value: foreignDoc.version } }, { in: { path: 'visibility', value: ['tenant', 'admin'] } },
+    ] } } }]).next();
+      if (Number(vector?.count || 0) === 0 && Number(lexical?.count?.total || 0) === 0) {
+        deletePropagationMs = Date.now() - deleteStarted;
+        break;
+      }
+      if (attempt === 44) throw new Error('Atlas did not remove the isolated document from both search indexes.');
+      await delay(1000);
+    }
+    if (deletePropagationMs === null) throw new Error('The Atlas delete propagation measurement did not complete.');
+    await lifecycle.updateOne({ tenantId: identity.tenantId, checkpointId: `${runId}:lifecycle-delete` },
+      { $set: { tenantId: identity.tenantId, checkpointId: `${runId}:lifecycle-delete`, runId, status: 'complete', durationMs: deletePropagationMs,
+        updatedAt: new Date() } }, { upsert: true });
+  }
+  await database().collection('eval_runs').updateMany({ tenantId: identity.tenantId, 'config.runId': runId },
+    { $set: { 'metrics.updatePropagationMs': updatePropagationMs, 'metrics.deletePropagationMs': deletePropagationMs } });
+  if (deletePropagationMs === null) throw new Error('The Atlas delete propagation measurement did not complete.');
+  }
+} finally {
+  process.env.EMBEDDING_MODEL = 'voyage-4';
+  globalThis.fetch = nativeFetch;
+  await closeDatabase();
+}
