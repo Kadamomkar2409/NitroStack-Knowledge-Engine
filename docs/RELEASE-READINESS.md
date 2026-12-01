@@ -29,19 +29,22 @@ The local STDIO connection passed through the real Windows Credential Manager-ba
 ## Remaining release blockers
 
 - Obtain an upstream compatible Zod security fix for the installed NitroStack Core dependency, then rerun schema/MCP regressions.
-- Verify the existing Vercel project settings and authenticated deployed workflows with authorized read-only account access.
+- Verify the existing Vercel project settings and authenticated deployed workflows with authorized read-only account access and confirmed free usage headroom.
 - Verify the production NitroCloud MCP deployment and complete the recorded real-system walkthrough.
 - Run the full Milestone 6 matrix only after Voyage account-wide free balance and billing safety are verified.
+- Verify successful failed-ingestion recovery only after Voyage account-wide free balance and billing safety are verified. The current real-Atlas test confirmed failed persistence, retry eligibility and cleanup without sending a provider request.
 
 ## Manual Vercel verification (read-only)
 
 Use an authenticated Vercel account with access to the existing projects `nitrostack-knowledge-engine` and `nitrostack-knowledge-backend`.
 
+The current browser session is not authenticated to Vercel; its login flow reached GitHub sign-in, which was left untouched. To unblock read-only project inspection, sign in to Vercel in the browser with an account that can view both existing projects and provide the team/workspace slug. Do not send passwords, cookies, API tokens or screenshots containing secrets. Before any deployed API calls, confirm the projects have free-tier function headroom and no paid usage will accrue; otherwise we will keep testing local routes only.
+
 1. Inspect each project and record its production domain, Git repository/branch, root directory, framework, build command, output configuration, runtime and deployment status.
 2. Compare production environment-variable **names and set/missing state only** against `.env.example`; do not reveal or rotate values.
 3. Confirm the frontend points to the existing backend or same-origin route. Do not edit project variables during the audit.
-4. With the existing workspace key entered only into the frontend password field, verify Connect Workspace, Chat, exact Search (`createServer`), Collections/index status, Evaluation, and Usage. Check citations/source ownership and role-limited controls.
-5. Call backend `/api/health` using the existing authenticated UI or an approved secret manager. Verify Atlas, indexes, Voyage and OpenRouter checks; do not put the key in a URL, screenshot, shell argument or log.
+4. After free-tier headroom is confirmed, with the existing workspace key entered only into the frontend password field, verify Connect Workspace, Chat, exact Search (`createServer`), Collections/index status, Evaluation, and Usage. Chat/Search may call embedding or LLM providers; skip them until provider free quotas are confirmed. Check citations/source ownership and role-limited controls.
+5. The backend `/api/health` route calls Voyage and OpenRouter. Call it only after free-tier and billing safety are confirmed; do not put the key in a URL, screenshot, shell argument or log.
 6. Record the timestamp, deployment IDs and pass/fail outcome. Do not redeploy or alter environment variables without separate approval.
 
 ## Troubleshooting

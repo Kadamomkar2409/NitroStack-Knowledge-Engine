@@ -46,8 +46,8 @@ Audit date: 2026-12-01. The PRD and `AGENTS.md` remain the sources of truth. Sta
 | 4 MCP and security | PASSED | Real cross-tenant HTTP/STDIO/REST tests; current regression repeated auth, RBAC, session and leakage checks. |
 | 5 Answers | PASSED | Real grounded answer, citation, NOT_FOUND, confidence and prompt-injection evidence. |
 | 6 Evaluation | PARTIAL | Dataset, resumable harness and smoke reports exist. Full 100-question × 12-configuration run remains pending. |
-| 7 Lifecycle and cost | PARTIAL | Real update/delete propagation and `get_usage` passed. Deployed authenticated frontend/backend workflows and every upload format remain unverified. |
-| 8 Release | PARTIAL | README, architecture diagram and handover docs exist. NitroCloud deployment, authenticated Vercel health, control-plane settings and recorded walkthrough remain unverified. |
+| 7 Lifecycle and cost | PARTIAL | Real update/delete propagation, usage/cost reporting and failed-state persistence passed. The local Next route handlers used by Collections, Usage and Evaluation were read-tested against Atlas; deployed authenticated workflows, interactive provider-backed Chat/Search and every upload format remain unverified. |
+| 8 Release | PARTIAL | README, architecture diagram, handover docs and NitroStudio reconnection checklist exist. The Vercel dashboard requires account sign-in unavailable in the current browser session; NitroCloud deployment and recorded walkthrough remain unverified. |
 
 ## Completion measure
 
@@ -55,8 +55,8 @@ Audit date: 2026-12-01. The PRD and `AGENTS.md` remain the sources of truth. Sta
 
 ## Next work, in dependency order
 
-1. Verify Voyage organization free-token balance and billing status in its dashboard before embedding the two alternate-model copies. The API exposes no account-wide remaining-free-token field.
-2. Resume the approved Milestone 6 run only while Voyage usage remains in its free allocation and OpenRouter reports free-model quota. The worst case is 1,200 retrieval embeddings, 600 rerank calls and 960 free-model answers; current OpenRouter quota was 48/50 requests remaining. Checkpoints permit resuming after daily resets.
-3. Obtain read-only Vercel project access to verify the existing frontend/backend projects, Git connection, root directories, environment-variable names and authenticated health/workflows. Do not change deployments or settings.
+1. Obtain authorized read-only Vercel dashboard access and verify the existing projects. Before any deployed function calls, confirm free-tier headroom/billing safety.
+2. Verify Voyage organization free-token balance and billing status in its dashboard before resuming Milestone 6. The API exposes no account-wide remaining-free-token field; preserve the existing checkpoints.
+3. Resolve the remaining Zod 3 advisory through a compatible upstream NitroStack Core/schema-converter release. Current stable and beta package metadata still require Zod 3; do not force a major override.
 4. Verify NitroCloud MCP deployment/access and produce the real recorded walkthrough. Neither is proven by local build or local STDIO tests.
-5. Resolve the remaining Zod 3 advisory through an upstream NitroStack Core/schema-converter release or an explicitly tested compatible remediation; see [test evidence](TEST-EVIDENCE.md).
+5. Complete the remaining authenticated frontend workflows and upload-format cases after quota/billing safety is confirmed; see [test evidence](TEST-EVIDENCE.md).
