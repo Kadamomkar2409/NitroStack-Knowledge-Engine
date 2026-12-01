@@ -41,8 +41,8 @@ Keep provider selection in environment configuration, data access in `backend/co
 
 ## Template limits to resolve before production adoption
 
-- The full 100-question × 12-configuration benchmark is not complete.
+- The full 100-question × 12-configuration benchmark is checkpointed but incomplete; see [resume instructions](MILESTONE-6-RESUME.md).
 - Vercel control-plane settings and authenticated deployed health have not been audited; public reachability is not proof of working deployment configuration.
 - The README documents NitroCloud as a target, but the current audit did not verify a NitroCloud MCP deployment.
-- Dependency audit currently reports one critical and one high issue; see [test evidence](TEST-EVIDENCE.md).
-- Upload format validation, redaction tests, live provider 429 recovery, and failed-ingestion persistence fault injection remain outstanding.
+- Dependency audit reports two high Zod findings through NitroStack Core; no compatible published Zod 3 patch is available. See [test evidence](TEST-EVIDENCE.md).
+- Upload-format validation and live provider 429 recovery remain outstanding. Real failed-ingestion persistence/recovery and redaction are verified; see [test evidence](TEST-EVIDENCE.md).

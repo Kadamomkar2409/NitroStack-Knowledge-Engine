@@ -9,6 +9,7 @@ import { answerFromRetrieval, search, searchInput } from '../backend/core/retrie
 import { models as answerModels } from '../backend/core/providers.ts';
 import { loadMcpConfiguration } from '../mcp/config.ts';
 import { readWorkspaceCredentialHash } from '../mcp/windows-credential.ts';
+import { claimFreeModelAttempt, DailyFreeQuotaPause } from './evaluation-quota.ts';
 
 type Question = { id: string; type: string; query: string; url: string; section: string; expectedWorkspace?: string };
 type Row = { recall: number; ndcg: number; grounded: number; latency: number; cost: number | null; citationsOwned: boolean; crossTenantLeakage: boolean; adversarial: boolean };
@@ -55,7 +56,7 @@ const openRouterOrigin = 'https://openrouter.ai';
 const nextAt = new Map<string, number>();
 const queues = new Map<string, Promise<unknown>>();
 const freeAnswerModel = answerModels()[0]?.endsWith(':free') || false;
-let openRouterCallsStarted = 0;
+const openRouterAttempts = { started: 0 };
 let freeModelDailyBudget = Number.POSITIVE_INFINITY;
 let pauseForDailyQuota = false;
 let providerPacingWaitMs = 0;
@@ -68,8 +69,20 @@ globalThis.fetch = (input, init) => {
     const scheduledWait = Math.max(0, (nextAt.get(origin) || 0) - performance.now());
     await delay(scheduledWait);
     providerPacingWaitMs += scheduledWait;
-    if (origin === openRouterOrigin && url.pathname.endsWith('/chat/completions') && freeAnswerModel) openRouterCallsStarted++;
-    const response = await nativeFetch(input, { ...init, signal: AbortSignal.timeout(18_000) });
+    if (origin === openRouterOrigin && url.pathname.endsWith('/chat/completions') && freeAnswerModel) {
+      // Count every attempt, including retries: OpenRouter can charge failed attempts
+      // against the daily free allowance, so never let retry logic cross this boundary.
+      claimFreeModelAttempt(openRouterAttempts, freeModelDailyBudget);
+    }
+    let response: Response;
+    try {
+      response = await nativeFetch(input, { ...init, signal: AbortSignal.timeout(60_000) });
+    } catch (error) {
+      // A timed-out request may still have reached the provider. Space any retry
+      // beyond both published request-rate limits before allowing another attempt.
+      nextAt.set(origin, performance.now() + (origin === voyageOrigin ? 22_001 : freeAnswerModel ? 3100 : 1000));
+      throw error;
+    }
     const minimumGap = origin === voyageOrigin ? 22_001 : freeAnswerModel ? 3100 : 1000;
     let wait = minimumGap;
     if (response.status === 429) {
@@ -93,6 +106,7 @@ async function retry<T>(fn: () => Promise<T>) {
     try { return await fn(); }
     catch (error) {
       if (error instanceof AppError && error.status === 429 && attempt < 4) { await delay(61_000); continue; }
+      if (error instanceof Error && error.name === 'TimeoutError' && attempt < 2) { await delay(61_000); continue; }
       throw error;
     }
   }
@@ -211,12 +225,21 @@ try {
         if (crossTenantLeakage) throw new Error(`Cross-tenant result leakage detected for ${question.id}.`);
         const threshold = Number(process.env.CONFIDENCE_THRESHOLD || 0.55);
         const wouldCallAnswer = retrieval.results.some(result => result.confidence !== null && result.confidence >= threshold);
-        if (freeAnswerModel && wouldCallAnswer && openRouterCallsStarted >= freeModelDailyBudget) {
+        if (freeAnswerModel && wouldCallAnswer && openRouterAttempts.started >= freeModelDailyBudget) {
           pauseForDailyQuota = true;
           break;
         }
         const answerPacingStart = providerPacingWaitMs;
-        const answer = await retry(() => answerFromRetrieval(identity, input, retrieval, undefined));
+        let answer: Awaited<ReturnType<typeof answerFromRetrieval>>;
+        try {
+          answer = await retry(() => answerFromRetrieval(identity, input, retrieval, undefined));
+        } catch (error) {
+          if (error instanceof DailyFreeQuotaPause) {
+            pauseForDailyQuota = true;
+            break;
+          }
+          throw error;
+        }
         const answerPacingWait = providerPacingWaitMs - answerPacingStart;
         const expectedIds = new Set(expected.map(item => item.chunkId));
         const ranked = retrieval.results.map(result => result.chunkId);
@@ -262,7 +285,7 @@ try {
   if (pauseForDailyQuota) {
     const completed = await database().collection('eval_checkpoints').countDocuments({ tenantId: identity.tenantId, runId, status: 'complete' });
     console.log(JSON.stringify({ status: 'paused-at-free-model-daily-quota', runId, completedQuestionConfigurations: completed,
-      resumeWithSameRunId: true, providerCallsStartedToday: openRouterCallsStarted }));
+      resumeWithSameRunId: true, providerCallsStartedToday: openRouterAttempts.started }));
   } else {
    if (deletePropagationMs === null) {
     const foreignDoc = await documents().findOne({ tenantId: foreignIdentity.tenantId, collectionId: collection,

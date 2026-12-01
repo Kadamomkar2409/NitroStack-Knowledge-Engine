@@ -4,42 +4,42 @@
 
 | Area | Status | Evidence / next action |
 |---|---|---|
-| Unit/type/build/lint | PASS | 6 unit tests, TypeScript check, production build and configured Next.js ESLint pass locally. |
+| Unit/type/build/lint | PASS | 8 unit tests, TypeScript check, current production build and configured Next.js ESLint pass. This turn changed evaluation/test scripts and docs only; no production bundle source changed. |
 | Dependency security | PARTIAL / BLOCKER | Critical `cross-spawn` fixed with compatible 7.1.0 override. Two high findings remain for Zod 3 through NitroStack Core; the patched Zod version is a major upgrade outside the SDK's declared range. |
 | Atlas | PASS, scoped | Existing application DB responds; two app indexes on `chunks` are READY/queryable. Other databases and cluster-wide index inventory were not inspected. |
 | Workspace security | PASS | Real auth, RBAC, tenant/visibility predicates and foreign-session checks passed over HTTP MCP, STDIO and REST. |
-| Provider usage | PARTIAL | OpenRouter free tier confirmed with 48/50 daily free requests remaining after the current tests. Voyage app telemetry is low, but the account-level remaining token allocation and billing status require its dashboard. |
-| MCP HTTP/STDIO | PASS, local | Production HTTP startup/auth and STDIO init/tools/resources/read-only tool calls passed. NitroStudio GUI was not reopened during this audit. |
+| Provider usage | PARTIAL | Atlas Free Usage balances were user-verified. OpenRouter was confirmed free-tier before the benchmark; the harness paused at its daily request cap. No paid inference was used. Remaining daily quota is not rechecked while paused. |
+| MCP HTTP/STDIO | PASS, local | Production HTTP auth and STDIO passed. NitroStudio Desktop v1.4.22 successfully executed a grounded `answer_question` through the existing STDIO project on Node 24.22.3. |
 | Frontend/backend public availability | PARTIAL | Frontend root returned 200; unauthenticated backend/frontend API sessions returned the expected 401. Authenticated deployed health and workflows remain unverified. |
 | Vercel project settings | BLOCKED | No local Vercel project links, CLI auth or control-plane access. Do not change existing deployment settings until reviewed. |
 | NitroCloud MCP deployment | UNVERIFIED | No deployment status or URL was confirmed in this audit. |
-| Full evaluation | PENDING | See [PRD compliance](PRD-COMPLIANCE.md) and [test evidence](TEST-EVIDENCE.md); resume only with confirmed free provider quotas. |
+| Full evaluation | PAUSED / PARTIAL | 45 question checkpoints and one retrieval checkpoint are saved for `voyage-4-lite` / Vector; the 12-configuration matrix requires later daily quota windows. See [resume instructions](MILESTONE-6-RESUME.md). |
 | Recording | PENDING | Use the mentor walkthrough below after authenticated deployed workflows pass. |
 
-## NitroStudio desktop reconnection checklist
+## NitroStudio desktop verification
 
-The local STDIO connection passed through the real Windows Credential Manager-backed launcher, but the NitroStudio GUI was not opened in this audit. Reconnect manually after rebuilding the current checkout:
+Verified on 2026-12-02: NitroStudio was connected to `KnowledgeEngine-MCP-STDIO`; its child used Node 24.22.3 and started after the build used for the live `answer_question` test. The test left optional inputs blank, returned citations, and completed in 5,149 ms. A later local build recompiled unchanged MCP source; the existing child remained running, but no GUI reconnection after that rebuild was performed. Project configuration and credential entries were not changed.
 
 1. Confirm the project directory is `E:\Nitrostack\Task fourth`; run `npm run build` there.
 2. In NitroStudio, open **Other Project → STDIO** for the existing Knowledge Engine project. Select the absolute `node.exe` from the Node.js `24.22.3` installation as **Command** and the absolute `E:\Nitrostack\Task fourth\dist\mcp\stdio.js` path as its single argument. Set working directory to `E:\Nitrostack\Task fourth` if shown.
 3. In Windows Credential Manager → **Windows Credentials**, verify the Generic Credential target is `KnowledgeEngine-MCP-STDIO`, username `Knowledge Engine`, and password is the existing authorized workspace key. Never place the key in the command or project configuration.
 4. Reconnect. Confirm initialization, seven tools, three listed resources and one URI template. Run `list_collections` (read-only), then disconnect and confirm the process exits.
-5. After Voyage free balance and billing safety are verified, call `answer_question` with query `How does NitroStack help developers build MCP applications?`, collection `nitrostack-docs`, and leave the optional model field empty. Confirm an answer or an intentional `NOT_FOUND` response with citations where applicable. The empty model now selects the configured default. This call uses Voyage and may use OpenRouter.
-6. Record only pass/fail and timings; do not capture credentials. Desktop GUI status stays pending until these actions are performed.
+5. The live retest already passed with query `How does NitroStack help developers build MCP applications?`, collection `nitrostack-docs`, and all optional inputs left blank. It returned citations in 5,149 ms. If repeating it, first confirm the daily OpenRouter free quota has reset.
+6. Record only pass/fail and timings; do not capture credentials. The connection and answer tool were verified on 2026-12-02; repeat only after changing the launcher, runtime, or credential entry.
 
 ## Remaining release blockers
 
 - Obtain an upstream compatible Zod security fix for the installed NitroStack Core dependency, then rerun schema/MCP regressions.
 - Verify the existing Vercel project settings and authenticated deployed workflows with authorized read-only account access and confirmed free usage headroom.
 - Verify the production NitroCloud MCP deployment and complete the recorded real-system walkthrough.
-- Run the full Milestone 6 matrix only after Voyage account-wide free balance and billing safety are verified.
-- Verify successful failed-ingestion recovery only after Voyage account-wide free balance and billing safety are verified. The current real-Atlas test confirmed failed persistence, retry eligibility and cleanup without sending a provider request.
+- Resume the existing Milestone 6 run after the next verified OpenRouter free-quota reset. Keep the run-owned workspace, credential target, and checkpoints intact.
+- The full evaluation still needs multiple daily quota windows; do not exceed OpenRouter free limits.
 
 ## Manual Vercel verification (read-only)
 
 Use an authenticated Vercel account with access to the existing projects `nitrostack-knowledge-engine` and `nitrostack-knowledge-backend`.
 
-The current browser session is not authenticated to Vercel; its login flow reached GitHub sign-in, which was left untouched. To unblock read-only project inspection, sign in to Vercel in the browser with an account that can view both existing projects and provide the team/workspace slug. Do not send passwords, cookies, API tokens or screenshots containing secrets. Before any deployed API calls, confirm the projects have free-tier function headroom and no paid usage will accrue; otherwise we will keep testing local routes only.
+The Vercel CLI is not installed and the current browser session is not authenticated; the previous login flow reached GitHub sign-in, which was left untouched. To unblock read-only project inspection, sign in to Vercel in the browser with an account that can view both existing projects and provide the team/workspace slug. Do not send passwords, cookies, API tokens or screenshots containing secrets. Before any deployed API calls, confirm the projects have free-tier function headroom and no paid usage will accrue; otherwise we will keep testing local routes only.
 
 1. Inspect each project and record its production domain, Git repository/branch, root directory, framework, build command, output configuration, runtime and deployment status.
 2. Compare production environment-variable **names and set/missing state only** against `.env.example`; do not reveal or rotate values.
@@ -69,7 +69,7 @@ Record this only after the deployed authenticated checks pass. Use a real indexe
 2. Ask “How does NitroStack help developers build MCP applications?” and open every citation to its source passage.
 3. Search the exact identifier `createServer`; compare vector/hybrid and reranking controls without unnecessary provider calls.
 4. Show a real document's indexing status, collection, source URL and chunk count. If an admin workspace is available, ingest and re-ingest an unchanged real URL to demonstrate idempotency.
-5. Show real stored evaluation/usage rows and explain that the full 100-question comparison remains pending until free quotas are confirmed.
+5. Show real stored evaluation/usage rows; explain the current saved partial evaluation checkpoints and that the full matrix is still in progress.
 6. Show MCP tool discovery and a read-only `list_collections` result through NitroStudio STDIO. Do not claim the NitroStudio HTTP Static API Key path works unless that desktop flow is actually verified.
 7. Demonstrate a reader's denied mutation and the absence of a foreign workspace's documents/citations using approved isolated test workspaces.
 8. End with the PRD compliance matrix and blockers; do not present partial Milestone 6 or missing deployment evidence as passed.
