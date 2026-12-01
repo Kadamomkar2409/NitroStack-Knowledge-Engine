@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { chunkText } from '../backend/core/chunk.ts';
 import { authenticate, requireAdmin } from '../backend/core/db.ts';
 import { indexFilters, searchInput } from '../backend/core/retrieval.ts';
+import { ingestionVersionIsComplete } from '../backend/core/ingest.ts';
 
 test('chunking keeps the heading path and page number', () => {
   const chunks = chunkText('# Parent\r\n## Child\r\nbody content', 500, 100, 3);
@@ -31,4 +32,11 @@ test('absent identity and non-admin mutations fail closed', async () => {
   await assert.rejects(authenticate(null), { code: 'unauthorized' });
   assert.throws(() => requireAdmin({ tenantId: 'workspace-a', roles: ['reader'] }), { code: 'forbidden' });
   assert.throws(() => searchInput({ query: 'index', collection: { $ne: '' } }), { code: 'invalid_collection' });
+});
+
+test('failed document versions can be retried without duplicating pending or indexed versions', () => {
+  assert.equal(ingestionVersionIsComplete({ checksum: 'same', status: 'failed' }, 'same'), false);
+  assert.equal(ingestionVersionIsComplete({ checksum: 'same', status: 'pending' }, 'same'), true);
+  assert.equal(ingestionVersionIsComplete({ checksum: 'same', status: 'indexed' }, 'same'), true);
+  assert.equal(ingestionVersionIsComplete({ checksum: 'old', status: 'failed' }, 'new'), false);
 });

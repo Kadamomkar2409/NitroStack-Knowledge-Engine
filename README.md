@@ -124,4 +124,4 @@ npx vercel deploy backend --prod --project nitrostack-knowledge-backend
 
 Set `BACKEND_URL` in the frontend's `.env.local` to the backend origin. Next.js forwards local `/api/*` requests to that origin when the variable is set.
 
-The shared core uses externally generated Voyage embeddings. NitroCloud deployment, automated Atlas embeddings, and the full PRD benchmark are outside this implementation.
+The shared core uses externally generated Voyage embeddings. The full 100-question benchmark harness and report generation are implemented, but the 12-configuration full run is still pending free-quota verification and execution. Automated Atlas embeddings are not used. The current repository and deployment audit, requirement matrix, test evidence, remaining blockers and mentor walkthrough are in [PRD compliance](docs/PRD-COMPLIANCE.md), [test evidence](docs/TEST-EVIDENCE.md), [architecture and adoption](docs/ARCHITECTURE-AND-ADOPTION.md), and [release readiness](docs/RELEASE-READINESS.md).

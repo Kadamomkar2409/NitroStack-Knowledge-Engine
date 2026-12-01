@@ -39,6 +39,18 @@ try {
       console.log('MCP initialization passed.');
       assert.deepEqual((await client.listTools(undefined, options)).tools.map(tool => tool.name).sort(), tools);
       console.log('All seven MCP tools discovered.');
+      const resources = await client.listResources(undefined, options);
+      assert.deepEqual((resources.resources ?? []).map(resource => resource.name).sort(), [
+        'Data Spillover Storage', 'Health Checks & Pipeline Telemetry', 'Widget Examples',
+      ]);
+      assert.equal((await client.listResourceTemplates(undefined, options)).resourceTemplates?.length, 1);
+      assert.ok((await client.readResource({ uri: 'health://checks' }, options)).contents.length > 0);
+      assert.ok((await client.readResource({ uri: 'widget://examples' }, options)).contents.length > 0);
+      console.log('Three MCP resources discovered; both static resources read successfully.');
+      const usage = await client.callTool({ name: 'get_usage', arguments: { period: 7 } }, undefined, options);
+      const usageData = usage.structuredContent as { days?: number; usage?: unknown[] } | undefined;
+      assert.ok(!usage.isError && usageData?.days === 7 && Array.isArray(usageData.usage));
+      console.log('Authorized get_usage passed against Atlas.');
       const result = await client.callTool({ name: 'list_collections', arguments: {} }, undefined, options);
       const data = result.structuredContent as { collections?: unknown } | undefined;
       assert.ok(!result.isError && Array.isArray(data?.collections));

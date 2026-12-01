@@ -57,7 +57,7 @@ function fromRest(key: string): Call {
     const operations: Record<string, [string, string]> = {
       search_knowledge: ['POST', 'search'], answer_question: ['POST', 'answer'], ingest_document: ['POST', 'ingest'],
       get_source: ['GET', `sources/${args.documentId ?? args.chunkId}`], list_collections: ['GET', 'collections'],
-      delete_document: ['DELETE', `documents/${args.documentId}`],
+      delete_document: ['DELETE', `documents/${args.documentId}`], get_usage: ['GET', 'usage?days=30'],
     };
     const [method, path] = operations[name];
     const response = await api.fetch(new Request(`http://localhost/api/${path}`, { method,
@@ -228,6 +228,11 @@ async function verify() {
     expect(await readOnly('get_source', { documentId: privateA._id }), 404, 'source_not_found');
     expect(await owner('delete_document', { documentId: publicB._id }), 404, 'document_not_found');
   }
+  for (const caller of [httpA, httpB, httpReader, stdioA, stdioB, stdioReader, restA, restB, restReader]) {
+    const usage = expect(await caller('get_usage', { period: 30 }), 200);
+    assert.equal(usage.days, 30);
+    assert.ok(Array.isArray(usage.usage));
+  }
   console.log('Both Atlas indexes enforced tenant and visibility prefilters; all three interfaces returned exact authorized counts and denied foreign sources and deletes.');
 
   phase = 'cross-tenant search and answers';
@@ -260,11 +265,78 @@ async function verify() {
   assertOwnership(answer, [publicB._id]);
   console.log('Real OpenRouter answer cited only the owning workspace; no foreign search results, sources, citations or counts were observed.');
 
+  phase = 'real document update and index propagation';
+  const ownerA = identities.get('a')!;
+  const oldVersion = privateA.version;
+  const oldSample = await chunks().findOne({ tenantId: ownerA.tenantId, collectionId: collection,
+    documentId: privateA._id, version: oldVersion });
+  assert.ok(oldSample);
+  const updateResponse = expect(await paced(() => restA('ingest_document', {
+    collection, url: urls.private, visibility: ['tenant'],
+  })), 202);
+  assert.equal(updateResponse.documentId, privateA._id);
+  assert.equal(updateResponse.changed, true);
+  let updated = await documents().findOne({ _id: privateA._id, tenantId: ownerA.tenantId });
+  assert.ok(updated && updated.version !== oldVersion && updated.status === 'pending');
+  for (let attempt = 0; attempt < 45; attempt++) {
+    if ((await refreshStatus(ownerA, privateA._id)).status === 'indexed') break;
+    assert.ok(attempt < 44, 'updated real document reaches both Atlas indexes');
+    await delay(2000);
+  }
+  updated = await documents().findOne({ _id: privateA._id, tenantId: ownerA.tenantId });
+  assert.ok(updated?.status === 'indexed' && updated.indexedAt);
+  const updateIndexFreshnessMs = Math.max(0, updated.indexedAt.getTime() - updated.updatedAt.getTime());
+  assert.equal(await chunks().countDocuments({ tenantId: ownerA.tenantId, documentId: privateA._id, version: oldVersion }), 0);
+
+  async function indexCounts(version: string, vector: number[]) {
+    const filters = indexFilters(ownerA, { collection, version, sourceType: undefined });
+    const vectorRows = await chunks().aggregate([
+      { $vectorSearch: { index: vectorIndex, path: 'embedding', queryVector: vector, filter: filters.vector, exact: true, limit: 5 } },
+      { $project: { _id: 1 } },
+    ]).toArray();
+    const lexical = await chunks().aggregate([
+      { $searchMeta: { index: lexicalIndex, count: { type: 'total' }, compound: { filter: filters.lexical } } },
+    ]).next();
+    return { vector: vectorRows.length, lexical: Number(lexical?.count?.total || 0) };
+  }
+  async function waitForVersionRemoval(version: string, vector: number[]) {
+    const started = Date.now();
+    for (let attempt = 0; attempt < 45; attempt++) {
+      const counts = await indexCounts(version, vector);
+      if (counts.vector === 0 && counts.lexical === 0) return Date.now() - started;
+      await delay(2000);
+    }
+    throw new Error('Atlas search indexes retained the retired document version.');
+  }
+  const updatePropagationMs = await waitForVersionRemoval(oldVersion, oldSample.embedding);
+  const updatedSample = await chunks().findOne({ tenantId: ownerA.tenantId, collectionId: collection,
+    documentId: privateA._id, version: updated.version });
+  assert.ok(updatedSample);
+
   phase = 'authorized deletion and cleanup';
   for (const [owner, id] of [[httpA, publicA._id], [stdioB, publicB._id], [restA, privateA._id]] as const) {
+    const deletedVersion = id === privateA._id ? updated.version : undefined;
+    const deletedVector = id === privateA._id ? updatedSample.embedding : undefined;
     assert.equal(expect(await owner('delete_document', { documentId: id }), 200).deleted, true);
     expect(await owner('get_source', { documentId: id }), 404, 'source_not_found');
+    if (deletedVersion && deletedVector) {
+      const deletePropagationMs = await waitForVersionRemoval(deletedVersion, deletedVector);
+      console.log(JSON.stringify({ updateIndexFreshnessMs, updatePropagationMs, deletePropagationMs }));
+    }
   }
+  const usageRows = await db.collection('usage').find({ tenantId: { $in: [a.tenantId, b.tenantId] } }, {
+    projection: { provider: 1, model: 1, tokens: 1, cost: 1 },
+  }).toArray();
+  const measuredUsage: Record<string, { calls: number; tokens: number; reportedCost: number; unreportedCostCalls: number }> = {};
+  for (const row of usageRows) {
+    const key = `${row.provider}:${row.model}`;
+    const entry = measuredUsage[key] ??= { calls: 0, tokens: 0, reportedCost: 0, unreportedCostCalls: 0 };
+    entry.calls++;
+    entry.tokens += typeof row.tokens === 'number' ? row.tokens : 0;
+    if (typeof row.cost === 'number') entry.reportedCost += row.cost;
+    else entry.unreportedCostCalls++;
+  }
+  console.log(JSON.stringify({ testProviderUsage: measuredUsage }));
   await cleanupAtlas();
   assert.equal(await readWorkspaceCredentialHash(), baselineVaultHash);
   console.log('Authorized deletes passed; all run-owned Atlas records were removed. Existing workspace count and default vault credential were unchanged.');
