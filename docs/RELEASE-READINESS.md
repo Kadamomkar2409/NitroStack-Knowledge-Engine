@@ -4,7 +4,7 @@
 
 | Area | Status | Evidence / next action |
 |---|---|---|
-| Unit/type/build/lint | PASS | 5 unit tests, TypeScript check, production build and configured Next.js ESLint pass locally. |
+| Unit/type/build/lint | PASS | 6 unit tests, TypeScript check, production build and configured Next.js ESLint pass locally. |
 | Dependency security | PARTIAL / BLOCKER | Critical `cross-spawn` fixed with compatible 7.1.0 override. Two high findings remain for Zod 3 through NitroStack Core; the patched Zod version is a major upgrade outside the SDK's declared range. |
 | Atlas | PASS, scoped | Existing application DB responds; two app indexes on `chunks` are READY/queryable. Other databases and cluster-wide index inventory were not inspected. |
 | Workspace security | PASS | Real auth, RBAC, tenant/visibility predicates and foreign-session checks passed over HTTP MCP, STDIO and REST. |
@@ -24,7 +24,8 @@ The local STDIO connection passed through the real Windows Credential Manager-ba
 2. In NitroStudio, open **Other Project → STDIO** for the existing Knowledge Engine project. Select the absolute `node.exe` from the Node.js `24.22.3` installation as **Command** and the absolute `E:\Nitrostack\Task fourth\dist\mcp\stdio.js` path as its single argument. Set working directory to `E:\Nitrostack\Task fourth` if shown.
 3. In Windows Credential Manager → **Windows Credentials**, verify the Generic Credential target is `KnowledgeEngine-MCP-STDIO`, username `Knowledge Engine`, and password is the existing authorized workspace key. Never place the key in the command or project configuration.
 4. Reconnect. Confirm initialization, seven tools, three listed resources and one URI template. Run `list_collections` (read-only), then disconnect and confirm the process exits.
-5. Record only pass/fail and timings; do not capture credentials. Desktop GUI status stays pending until these actions are performed.
+5. After Voyage free balance and billing safety are verified, call `answer_question` with query `How does NitroStack help developers build MCP applications?`, collection `nitrostack-docs`, and leave the optional model field empty. Confirm an answer or an intentional `NOT_FOUND` response with citations where applicable. The empty model now selects the configured default. This call uses Voyage and may use OpenRouter.
+6. Record only pass/fail and timings; do not capture credentials. Desktop GUI status stays pending until these actions are performed.
 
 ## Remaining release blockers
 
@@ -58,6 +59,7 @@ The current browser session is not authenticated to Vercel; its login flow reach
 | Provider 429 | Stop unnecessary requests, honor `Retry-After`, and resume the checkpointed evaluation after quota resets. Do not switch to a paid model to bypass the limit. |
 | Vercel API returns 401 | This is expected without workspace auth. A 200 frontend page and a 401 API response do not establish authenticated provider health. |
 | Citation is missing | Confirm retrieval confidence meets `CONFIDENCE_THRESHOLD`; the answer layer intentionally abstains below it. |
+| NitroStudio shows `Tool execution failed` for `answer_question` | Rebuild and reconnect the updated STDIO server. An empty optional model field is accepted and selects the configured default; run the answer retest only after confirming provider quota and billing safety. |
 
 ## Mentor walkthrough script
 

@@ -4,6 +4,7 @@ import { chunkText } from '../backend/core/chunk.ts';
 import { authenticate, requireAdmin } from '../backend/core/db.ts';
 import { indexFilters, searchInput } from '../backend/core/retrieval.ts';
 import { ingestionVersionIsComplete } from '../backend/core/ingest.ts';
+import { answerModelSchema, normalizeAnswerModel } from '../mcp/answer-input.ts';
 
 test('chunking keeps the heading path and page number', () => {
   const chunks = chunkText('# Parent\r\n## Child\r\nbody content', 500, 100, 3);
@@ -32,6 +33,22 @@ test('absent identity and non-admin mutations fail closed', async () => {
   await assert.rejects(authenticate(null), { code: 'unauthorized' });
   assert.throws(() => requireAdmin({ tenantId: 'workspace-a', roles: ['reader'] }), { code: 'forbidden' });
   assert.throws(() => searchInput({ query: 'index', collection: { $ne: '' } }), { code: 'invalid_collection' });
+});
+
+test('answer_question treats blank optional model values as the configured default', () => {
+  for (const model of ['', '   ']) {
+    const parsed = answerModelSchema.safeParse(model);
+    assert.equal(parsed.success, true);
+    if (parsed.success) assert.equal(normalizeAnswerModel(parsed.data), undefined);
+  }
+  const omitted = answerModelSchema.safeParse(undefined);
+  assert.equal(omitted.success, true);
+  if (omitted.success) assert.equal(normalizeAnswerModel(omitted.data), undefined);
+
+  const named = answerModelSchema.safeParse('provider/model');
+  assert.equal(named.success, true);
+  if (named.success) assert.equal(normalizeAnswerModel(named.data), 'provider/model');
+  assert.equal(answerModelSchema.safeParse('x'.repeat(201)).success, false);
 });
 
 test('failed document versions can be retried without duplicating pending or indexed versions', () => {

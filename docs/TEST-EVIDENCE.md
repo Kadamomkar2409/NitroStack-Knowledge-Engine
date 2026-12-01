@@ -6,7 +6,7 @@ Audit date: 2026-12-01. No production deployment settings or Atlas production re
 
 | Check | Result |
 |---|---|
-| `npm test` | PASS, 5 tests, 0 failed. Includes chunk bounds/metadata, server-derived filters, fail-closed auth/RBAC, and retry eligibility for failed ingestion versions. |
+| `npm test` | PASS, 6 tests, 0 failed. Includes chunk bounds/metadata, server-derived filters, fail-closed auth/RBAC, retry eligibility for failed ingestion versions, and empty optional answer-model handling. |
 | `npm run check` | PASS, TypeScript no-emit. |
 | `npm run build` | PASS, MCP TypeScript output and Next.js production build. |
 | `git diff --check` | PASS after final edits. |
@@ -25,6 +25,7 @@ The shell's default Node was 24.17.0 and its Atlas SRV lookup failed with `ECONN
 - That test run recorded 15 Voyage `voyage-4` calls / 2,617 tokens at a list-price estimate of $0.00015702, and one OpenRouter free-model call / 2,032 tokens / reported cost $0. The Atlas usage rows were cleaned with the test tenant after verification.
 - The public MCP connection was not opened in NitroStudio Desktop during this audit. Earlier successful desktop use is historical user verification, not a new desktop GUI test.
 - After the dependency update, STDIO initialize, tools/list, three resources, reads, `get_usage`, `list_collections`, and clean EOF passed again. Production HTTP auth tests again rejected missing, invalid, malformed, duplicate and conflicting credentials and accepted Bearer/X-API-Key for all seven tools plus real Atlas `list_collections`.
+- NitroStudio `answer_question` failure reproduced through the real STDIO server using a real-corpus query, `collection: "nitrostack-docs"`, and an empty optional `model`. The server returned `invalid_input` at `model` (`too_small`) before retrieval or provider requests. The answer schema now accepts empty/whitespace model values and normalizes them to the configured default; generated MCP schema confirms `model` is optional and has no minimum length. Named models retain the existing pipeline allowlist. Unit test, production build, and STDIO initialize/tools/resources/Atlas read-only regressions passed after the fix. No Voyage or OpenRouter inference call was made because account-wide Voyage free balance remains unverified; NitroStudio GUI answer verification is pending.
 - `tests/failed-ingestion.live.ts` passed against real Atlas using a unique test tenant and a real docs.nitrostack.ai page. Removing Voyage configuration from only the test process caused the normal ingestion/provider path to fail before any network request. On two attempts, Atlas retained status `failed`, same-content retry was allowed, no chunks remained, and the script removed only its own tenant and document. No Voyage or OpenRouter call was made.
 - `tests/frontend-readonly.live.ts` passed against the actual Next route handlers and real Atlas using the existing workspace credential: session identity, collections, documents, one document status, usage and saved evaluation runs returned HTTP 200. Its final summary contains counts and statuses; the existing request logger also emits route and tenant fields, but no credentials. It deliberately skipped `/api/health`, which calls Voyage and OpenRouter. Local handler latency measured 17–47 ms in this run.
 

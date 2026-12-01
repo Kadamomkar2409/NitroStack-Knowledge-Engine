@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { ToolDecorator as Tool, z } from '@nitrostack/core';
+import { answerModelSchema, normalizeAnswerModel } from './answer-input.ts';
 import { AppError, requireAdmin } from '../backend/core/db.ts';
 import type { Identity } from '../backend/core/db.ts';
 import { deleteDocument, fetchCorpusPage, ingest, parseUpload } from '../backend/core/ingest.ts';
@@ -24,7 +25,7 @@ const searchSchema = z.object({
     version: z.string().uuid().optional(),
   }).strict().optional(),
 }).strict();
-const answerSchema = searchSchema.extend({ model: z.string().trim().min(1).max(200).optional() });
+export const answerInputSchema = searchSchema.extend({ model: answerModelSchema });
 const sourceSchema = z.object({ documentId: documentId.optional(), chunkId: chunkId.optional() }).strict()
   .refine(args => Boolean(args.documentId) !== Boolean(args.chunkId), 'Provide exactly one document or chunk ID.');
 const emptySchema = z.object({}).strict();
@@ -73,9 +74,9 @@ export class KnowledgeTools {
     return execute(searchSchema, input, (identity, args) => search(identity, searchInput(args)));
   }
 
-  @Tool({ name: 'answer_question', description: 'Answer with authorized citations or return no supported answer.', inputSchema: answerSchema })
+  @Tool({ name: 'answer_question', description: 'Answer with authorized citations or return no supported answer.', inputSchema: answerInputSchema })
   answer(input: unknown) {
-    return execute(answerSchema, input, (identity, args) => answer(identity, searchInput(args), args.model));
+    return execute(answerInputSchema, input, (identity, args) => answer(identity, searchInput(args), normalizeAnswerModel(args.model)));
   }
 
   @Tool({ name: 'get_source', description: 'Read authorized source passages by document or chunk ID.', inputSchema: sourceSchema })

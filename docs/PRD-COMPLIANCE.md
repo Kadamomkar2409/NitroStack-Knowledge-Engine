@@ -20,7 +20,7 @@ Audit date: 2026-12-01. The PRD and `AGENTS.md` remain the sources of truth. Sta
 | FR-12 Scores and source references | IMPLEMENTED AND VERIFIED | Real MCP/REST results and citations resolved to the owning source and chunk. |
 | FR-13 Index freshness/status | IMPLEMENTED AND VERIFIED | `refreshStatus` waits for both lexical and vector visibility; update propagation was measured. |
 | FR-14 Authorized evidence only; retrieved text is untrusted | IMPLEMENTED AND VERIFIED | Milestone 5 grounded-answer and prompt-injection evidence; live citations remained workspace-owned. |
-| FR-15 Citation maps to document and chunk | IMPLEMENTED AND VERIFIED | Milestone 5 checks and current real OpenRouter answer ownership test. |
+| FR-15 Citation maps to document and chunk | IMPLEMENTED AND VERIFIED | Milestone 5 checks and current real OpenRouter answer ownership test. Regression reproduction also confirmed an empty optional MCP model field was rejected before retrieval; it now resolves to the configured default. The post-fix answer generation itself awaits verified Voyage free quota. |
 | FR-16 Confidence threshold and abstention | IMPLEMENTED AND VERIFIED | Milestone 5 real-corpus NOT_FOUND and threshold verification. |
 | FR-17 Authentication resolves tenant and role | IMPLEMENTED AND VERIFIED | Real HTTP, STDIO and REST tests covered admin and reader identities. |
 | FR-18 Tenant and visibility filters inside Atlas | IMPLEMENTED AND VERIFIED | Both Atlas indexes returned zero foreign/private records in live adversarial tests. |
