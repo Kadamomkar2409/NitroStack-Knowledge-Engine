@@ -56,9 +56,7 @@ The root project now overrides `cross-spawn` to patched `7.1.0`, within the MCP 
 
 `npm audit` and `npm audit --omit=dev` now report zero critical and two high advisories: `@nitrostack/core` and its transitive Zod 3.25.76, GHSA-mrhx-c7xc-m3w5. The advisory's patched version is Zod 4.6.6; the installed `@nitrostack/core@1.1.3` declares `zod: ^3.25.28` and exports Zod 3 types, while its `zod-to-json-schema` integration is also on the Zod 3 line. Forcing Zod 4 would violate the SDK's declared dependency contract and risks schema conversion/runtime breakage. No compatible upstream NitroStack release or Zod 3 patch is currently available. Keep this as a release blocker rather than applying an unverified major override. The separate backend lockfile audit remains zero vulnerabilities.
 
-`npm audit --prefix backend --omit=dev` reports zero vulnerabilities. The critical `cross-spawn` finding is resolved. The newly configured frontend lint uses ESLint 9 and the matching Next.js 16.4.6 flat config; no framework or runtime dependencies were upgraded.
-
-No package was upgraded because `AGENTS.md` requires asking before upgrades. This is an unresolved production-readiness issue. The installed MCP SDK pulls `cross-spawn`; NitroStack core and MCP SDK consume the Zod dependency graph. Review an SDK-compatible fix and regression-test it before company adoption.
+`npm audit --prefix backend --omit=dev` reports zero vulnerabilities. The frontend lint uses ESLint 10.16.0 with Next.js's direct core-web-vitals plugin, TypeScript ESLint and React Hooks rules. Runtime/framework dependencies were not upgraded.
 
 ## Commands for a repeat run
 
