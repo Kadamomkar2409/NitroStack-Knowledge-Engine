@@ -82,6 +82,8 @@ The launcher reads the Windows vault entry at startup and checks its SHA-256 has
 
 Run `node tests/mcp-stdio.live.ts` with the pinned runtime to check STDIO initialization, discovery of the seven tools, authorized Atlas `list_collections`, and shutdown when the client closes its input pipe. Before provisioning, append `--expect-missing` to verify rejection before initialization.
 
+Run `npm run lint` for the Next.js frontend and `npm test` for local unit tests. The real-Atlas failed-ingestion persistence check is `npm run test:ingest:failure:live`; it uses an isolated temporary tenant and a real docs page, and fails before sending a Voyage request.
+
 ## Verify and evaluate
 
 ```sh

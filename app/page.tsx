@@ -164,7 +164,13 @@ function CollectionsPanel({ api, session, onChanged }: { api: Api; session: Sess
       setDocs(data.documents);
     } catch (failure) { setError(errorText(failure)); }
   }, [api]);
-  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => {
+    let active = true;
+    void api<{ documents: DocumentRow[] }>('documents')
+      .then(data => { if (active) setDocs(data.documents); })
+      .catch(failure => { if (active) setError(errorText(failure)); });
+    return () => { active = false; };
+  }, [api]);
   async function operation(action: () => Promise<string>) {
     setBusy(true); setError(''); setMessage('');
     try { setMessage(await action()); await refresh(); onChanged(); }
@@ -273,7 +279,7 @@ export default function Workspace() {
     readSection();
     window.addEventListener('hashchange', readSection);
     const key = sessionStorage.getItem(settingsKey);
-    if (key) void connect(key);
+    if (key) void Promise.resolve().then(() => connect(key));
     return () => window.removeEventListener('hashchange', readSection);
   }, [connect]);
   const refreshCollections = useCallback(() => {

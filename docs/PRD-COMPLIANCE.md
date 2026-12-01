@@ -9,7 +9,7 @@ Audit date: 2026-12-01. The PRD and `AGENTS.md` remain the sources of truth. Sta
 | FR-1 Ingest Markdown, PDF, HTML, text and documentation URLs | PARTIAL | Real NitroStack URL ingestion passed. Parsers and REST upload paths exist in `backend/core/ingest.ts`; each upload format has not been exercised against the deployed application. |
 | FR-2 Configurable chunking and source metadata | IMPLEMENTED AND VERIFIED | `backend/core/chunk.ts`, `tests/core.test.ts`, and real Atlas chunks retain section/page metadata. |
 | FR-3 Tenant-scoped chunk schema | IMPLEMENTED AND VERIFIED | `backend/core/ingest.ts`; live Atlas tests asserted tenant, collection, document, version and visibility ownership. |
-| FR-4 Pending/indexed/failed status | PARTIAL | Pending-to-indexed was observed against both Atlas indexes. Failed-state persistence and retry eligibility were added in this audit; the persistence path has not been fault-injected against a real provider failure. |
+| FR-4 Pending/indexed/failed status | IMPLEMENTED AND VERIFIED | Pending-to-indexed was observed against both Atlas indexes. `tests/failed-ingestion.live.ts` used a real documentation page and isolated Atlas tenant, forced the configured provider client to fail before network I/O, confirmed the failed row persisted on two retry attempts, and confirmed staged chunks were removed. Actual Voyage network errors/429 persistence remain unverified. |
 | FR-5 Update and delete propagation | IMPLEMENTED AND VERIFIED | Real isolated URL re-ingestion changed version/visibility; measured index freshness 7,538 ms, stale-version disappearance 29 ms, and post-delete disappearance 4,120 ms. |
 | FR-6 Sensitive-pattern redaction | IMPLEMENTED BUT UNVERIFIED | `REDACT_PATTERNS` is applied to title and text before hashing/embedding in `backend/core/ingest.ts`; no live redaction case was run. |
 | FR-7 Idempotent ingestion | IMPLEMENTED AND VERIFIED | Identical re-ingestion was previously verified; failed versions now remain retryable. |
@@ -51,7 +51,7 @@ Audit date: 2026-12-01. The PRD and `AGENTS.md` remain the sources of truth. Sta
 
 ## Completion measure
 
-22 of 29 functional requirements are currently marked fully implemented and verified (76%). Five of eight milestone gates have passed (62.5%). The milestone-based figure is the release completion measure; requirements and milestones overlap, so they are not added together. The PRD Definition of Done is **not met**.
+23 of 29 functional requirements are currently marked fully implemented and verified (79.3%). Five of eight milestone gates have passed (62.5%). The milestone-based figure is the release completion measure; requirements and milestones overlap, so they are not added together. The PRD Definition of Done is **not met**.
 
 ## Next work, in dependency order
 
@@ -59,4 +59,4 @@ Audit date: 2026-12-01. The PRD and `AGENTS.md` remain the sources of truth. Sta
 2. Resume the approved Milestone 6 run only while Voyage usage remains in its free allocation and OpenRouter reports free-model quota. The worst case is 1,200 retrieval embeddings, 600 rerank calls and 960 free-model answers; current OpenRouter quota was 48/50 requests remaining. Checkpoints permit resuming after daily resets.
 3. Obtain read-only Vercel project access to verify the existing frontend/backend projects, Git connection, root directories, environment-variable names and authenticated health/workflows. Do not change deployments or settings.
 4. Verify NitroCloud MCP deployment/access and produce the real recorded walkthrough. Neither is proven by local build or local STDIO tests.
-5. Resolve the dependency audit findings after package-update approval; see [test evidence](TEST-EVIDENCE.md).
+5. Resolve the remaining Zod 3 advisory through an upstream NitroStack Core/schema-converter release or an explicitly tested compatible remediation; see [test evidence](TEST-EVIDENCE.md).

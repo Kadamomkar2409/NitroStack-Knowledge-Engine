@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "tsx watch mcp/index.ts --development",
     "dev:web": "next dev",
+    "lint": "eslint app next.config.ts",
     "build": "npm run build:mcp && next build",
     "build:mcp": "tsc --project tsconfig.mcp.json",
     "start": "node dist/mcp/index.js --production",
@@ -17,6 +18,7 @@
     "mcp": "tsx mcp/index.ts",
     "test:mcp:auth": "tsx tests/mcp-auth.live.ts",
     "test:mcp:live": "tsx tests/mcp.live.ts",
+    "test:ingest:failure:live": "node --env-file-if-exists=.env.local --import tsx tests/failed-ingestion.live.ts",
     "test:answers:live": "tsx tests/answers.live.ts",
     "check": "tsc --noEmit",
     "setup": "node --env-file-if-exists=.env.local scripts/setup.ts",
@@ -43,11 +45,19 @@
     "tsx": "^4.23.15"
   },
   "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@next/eslint-plugin-next": "16.4.6",
     "@types/express": "^4.17.25",
     "@types/node": "^24.0.0",
     "@types/on-headers": "^1.0.4",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
-    "typescript": "^5.9.0"
+    "eslint": "10.16.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "typescript": "^5.9.0",
+    "typescript-eslint": "8.74.0"
+  },
+  "overrides": {
+    "cross-spawn": "7.1.0"
   }
 }

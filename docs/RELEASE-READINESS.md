@@ -4,7 +4,8 @@
 
 | Area | Status | Evidence / next action |
 |---|---|---|
-| Unit/type/build | PASS | 5 unit tests, TypeScript check and production build pass locally. Lint still needs configuration. |
+| Unit/type/build/lint | PASS | 5 unit tests, TypeScript check, production build and configured Next.js ESLint pass locally. |
+| Dependency security | PARTIAL / BLOCKER | Critical `cross-spawn` fixed with compatible 7.1.0 override. Two high findings remain for Zod 3 through NitroStack Core; the patched Zod version is a major upgrade outside the SDK's declared range. |
 | Atlas | PASS, scoped | Existing application DB responds; two app indexes on `chunks` are READY/queryable. Other databases and cluster-wide index inventory were not inspected. |
 | Workspace security | PASS | Real auth, RBAC, tenant/visibility predicates and foreign-session checks passed over HTTP MCP, STDIO and REST. |
 | Provider usage | PARTIAL | OpenRouter free tier confirmed with 48/50 daily free requests remaining after the current tests. Voyage app telemetry is low, but the account-level remaining token allocation and billing status require its dashboard. |
@@ -14,6 +15,23 @@
 | NitroCloud MCP deployment | UNVERIFIED | No deployment status or URL was confirmed in this audit. |
 | Full evaluation | PENDING | See [PRD compliance](PRD-COMPLIANCE.md) and [test evidence](TEST-EVIDENCE.md); resume only with confirmed free provider quotas. |
 | Recording | PENDING | Use the mentor walkthrough below after authenticated deployed workflows pass. |
+
+## NitroStudio desktop reconnection checklist
+
+The local STDIO connection passed through the real Windows Credential Manager-backed launcher, but the NitroStudio GUI was not opened in this audit. Reconnect manually after rebuilding the current checkout:
+
+1. Confirm the project directory is `E:\Nitrostack\Task fourth`; run `npm run build` there.
+2. In NitroStudio, open **Other Project → STDIO** for the existing Knowledge Engine project. Select the absolute `node.exe` from the Node.js `24.22.3` installation as **Command** and the absolute `E:\Nitrostack\Task fourth\dist\mcp\stdio.js` path as its single argument. Set working directory to `E:\Nitrostack\Task fourth` if shown.
+3. In Windows Credential Manager → **Windows Credentials**, verify the Generic Credential target is `KnowledgeEngine-MCP-STDIO`, username `Knowledge Engine`, and password is the existing authorized workspace key. Never place the key in the command or project configuration.
+4. Reconnect. Confirm initialization, seven tools, three listed resources and one URI template. Run `list_collections` (read-only), then disconnect and confirm the process exits.
+5. Record only pass/fail and timings; do not capture credentials. Desktop GUI status stays pending until these actions are performed.
+
+## Remaining release blockers
+
+- Obtain an upstream compatible Zod security fix for the installed NitroStack Core dependency, then rerun schema/MCP regressions.
+- Verify the existing Vercel project settings and authenticated deployed workflows with authorized read-only account access.
+- Verify the production NitroCloud MCP deployment and complete the recorded real-system walkthrough.
+- Run the full Milestone 6 matrix only after Voyage account-wide free balance and billing safety are verified.
 
 ## Manual Vercel verification (read-only)
 

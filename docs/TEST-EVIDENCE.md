@@ -10,7 +10,7 @@ Audit date: 2026-12-01. No production deployment settings or Atlas production re
 | `npm run check` | PASS, TypeScript no-emit. |
 | `npm run build` | PASS, MCP TypeScript output and Next.js production build. |
 | `git diff --check` | PASS after final edits. |
-| Lint | NOT CONFIGURED. Next.js 16 no longer runs ESLint during `next build`; no lint command/config is present. |
+| `npm run lint` | PASS, ESLint 10.16.0 with Next core web vitals plugin, TypeScript ESLint and React Hooks rules over `app` and `next.config.ts`; two effect timing findings were fixed. |
 
 The shell's default Node was 24.17.0 and its Atlas SRV lookup failed with `ECONNREFUSED`. Repeating Atlas operations with Node 24.22.3 succeeded. No process-local DNS override was used. The supported Windows runtime is pinned in `.node-version`.
 
@@ -24,6 +24,8 @@ The shell's default Node was 24.17.0 and its Atlas SRV lookup failed with `ECONN
 - The live update/delete sample measured 7,538 ms from update commit to both indexes queryable, 29 ms for old-version removal from both indexes, and 4,120 ms for deletion disappearance from both indexes. These are one isolated test run, not service-level objectives.
 - That test run recorded 15 Voyage `voyage-4` calls / 2,617 tokens at a list-price estimate of $0.00015702, and one OpenRouter free-model call / 2,032 tokens / reported cost $0. The Atlas usage rows were cleaned with the test tenant after verification.
 - The public MCP connection was not opened in NitroStudio Desktop during this audit. Earlier successful desktop use is historical user verification, not a new desktop GUI test.
+- After the dependency update, STDIO initialize, tools/list, three resources, reads, `get_usage`, `list_collections`, and clean EOF passed again. Production HTTP auth tests again rejected missing, invalid, malformed, duplicate and conflicting credentials and accepted Bearer/X-API-Key for all seven tools plus real Atlas `list_collections`.
+- `tests/failed-ingestion.live.ts` passed against real Atlas using a unique test tenant and a real docs.nitrostack.ai page. Removing Voyage configuration from only the test process caused the normal ingestion/provider path to fail before any network request. On two attempts, Atlas retained status `failed`, same-content retry was allowed, no chunks remained, and the script removed only its own tenant and document. No Voyage or OpenRouter call was made.
 
 ## Evaluation
 
@@ -50,10 +52,11 @@ The Vercel health route performs live Atlas, index, Voyage and OpenRouter checks
 
 ## Dependency audit
 
-`npm audit --omit=dev` reported:
+The root project now overrides `cross-spawn` to patched `7.1.0`, within the MCP SDK's declared `^7.0.5` range. The latest advisory identifies 7.1.0 as patched. Regression checks for build, STDIO, HTTP auth and Atlas tool calls passed after the change. The lockfile adds only lint-tooling packages and changes the single runtime package version `cross-spawn`; other locked package versions did not move.
 
-- `cross-spawn@7.0.6`, critical, GHSA-ghv9-86vm-4v8m (Windows batch-file command injection).
-- Zod 3.25.76, high, GHSA-mrhx-c7xc-m3w5 (oversized constrained-collection memory exhaustion); the audit reported no available fix through the current dependency graph.
+`npm audit` and `npm audit --omit=dev` now report zero critical and two high advisories: `@nitrostack/core` and its transitive Zod 3.25.76, GHSA-mrhx-c7xc-m3w5. The advisory's patched version is Zod 4.6.6; the installed `@nitrostack/core@1.1.3` declares `zod: ^3.25.28` and exports Zod 3 types, while its `zod-to-json-schema` integration is also on the Zod 3 line. Forcing Zod 4 would violate the SDK's declared dependency contract and risks schema conversion/runtime breakage. No compatible upstream NitroStack release or Zod 3 patch is currently available. Keep this as a release blocker rather than applying an unverified major override. The separate backend lockfile audit remains zero vulnerabilities.
+
+`npm audit --prefix backend --omit=dev` reports zero vulnerabilities. The critical `cross-spawn` finding is resolved. The newly configured frontend lint uses ESLint 9 and the matching Next.js 16.4.6 flat config; no framework or runtime dependencies were upgraded.
 
 No package was upgraded because `AGENTS.md` requires asking before upgrades. This is an unresolved production-readiness issue. The installed MCP SDK pulls `cross-spawn`; NitroStack core and MCP SDK consume the Zod dependency graph. Review an SDK-compatible fix and regression-test it before company adoption.
 
