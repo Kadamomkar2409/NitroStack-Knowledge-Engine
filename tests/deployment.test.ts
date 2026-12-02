@@ -1,8 +1,16 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import config from '../next.config.ts';
 import backend from '../backend/api/dispatch.ts';
 import { GET } from '../app/api/[...route]/route.ts';
+
+test('main requires a separate release for either Vercel project root', async () => {
+  for (const path of ['../vercel.json', '../backend/vercel.json']) {
+    const manifest = JSON.parse(await readFile(new URL(path, import.meta.url), 'utf8'));
+    assert.deepEqual(manifest.git.deploymentEnabled, { main: false }, path);
+  }
+});
 
 test('frontend proxy requires TLS for remote workspace credentials', async (t) => {
   const original = process.env.BACKEND_URL;

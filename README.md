@@ -107,24 +107,16 @@ Metered OpenRouter costs come from its usage response. Voyage cost estimates use
 
 ## Deploy to Vercel
 
-The standalone API is available at [nitrostack-knowledge-backend.vercel.app](https://nitrostack-knowledge-backend.vercel.app).
+The [frontend](https://nitrostack-knowledge-engine.vercel.app) and [backend domain](https://nitrostack-knowledge-backend.vercel.app) belong to separate existing Vercel projects. The backend domain currently serves the bundled Next.js API. The intended standalone backend uses the same HTTP handler.
 
-The frontend is available at [nitrostack-knowledge-engine.vercel.app](https://nitrostack-knowledge-engine.vercel.app).
+| Project | Git Root Directory | Framework | Node |
+| --- | --- | --- | --- |
+| `nitrostack-knowledge-engine` | Repository root | Next.js | 24.x |
+| `nitrostack-knowledge-backend` | `backend` | Other | 24.x |
 
-1. From this repo root, run `npx vercel login` and `npx vercel link`.
-2. Add the required server variables to the project environment in Vercel. Keep service keys and database credentials in Secret environment variables.
-3. Run `npx vercel deploy` to create a preview or `npx vercel deploy --prod` to publish to the production domain.
-4. Open the returned URL and check `/api/health` with a workspace key. Confirm that the selected Atlas cluster permits connections from the deployment's network.
+Configure Root Directory on the existing Vercel project. A CLI working-directory argument applies to one invocation and does not configure later Git builds. In the split deployment, set the frontend's production build variable `BACKEND_URL` to `https://nitrostack-knowledge-backend.vercel.app`. With the origin omitted, the bundled REST handler serves requests. Local loopback origins can use HTTP.
 
-The root project uses the Next.js preset. The standalone Node.js backend deploys from `backend/` as a separate Vercel project. Both entry points share the HTTP handler and core in `backend/core/`. Run bulk crawling and evaluation outside Vercel request handlers. [Vercel CLI deployment](https://vercel.com/docs/projects/deploy-from-cli)
-
-To redeploy the standalone API, configure the server variables on its Vercel project and run the following from the repo root.
-
-```sh
-npx vercel deploy backend --prod --project nitrostack-knowledge-backend
-```
-
-For a split deployment, set `BACKEND_URL` in the frontend project's build environment to the trusted HTTPS origin of the backend. Next.js forwards same-origin `/api/*` requests and their workspace authorization header to that origin. Local development also accepts HTTP on localhost, 127.0.0.1 and IPv6 loopback. Rebuild when the origin changes. Without this setting, the bundled API needs the backend's server variables.
+Both Vercel manifests on the release branch disable automatic Git deployments of `main`. Other branches retain Vercel's default preview behavior. Before publishing this branch or main, review the active trigger and the target project. Follow the [approval, preview verification and rollback procedure](docs/RELEASE-READINESS.md#vercel-correction-and-approval-order).
 
 For an HTTP container on NitroCloud, build with `npm ci && npm run build:mcp` and start with `npm start`. Set `MCP_HOST` to `0.0.0.0` if the platform routes requests through a container interface. The default is loopback for desktop use. Use the platform-provided `PORT` and terminate TLS at ingress. Verify the assigned HTTPS endpoint with a real MCP client before recording it here. STDIO uses the separate Windows launcher.
 
