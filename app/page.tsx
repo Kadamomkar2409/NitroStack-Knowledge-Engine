@@ -1,5 +1,6 @@
 'use client';
 
+import { EvaluationTable, type EvalRow } from './evaluation-table';
 import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { Activity, ArrowUp, AudioLines, BarChart3, BookOpen, Braces, Check, ChevronDown, CircleHelp, Database,
@@ -23,7 +24,7 @@ type ResponseData = { answer?: string | null; citations?: (Result & { id: number
 type Collection = { name: string; documents: number; chunks: number; indexed: number };
 type DocumentRow = { _id: string; collectionId: string; source: Result['source']; chunkCount: number; status: string; updatedAt: string };
 type UsageRow = Usage & { calls: number; unreportedTokens: number; unreportedCost: number };
-type EvalRow = { _id: string; timestamp: string; config: { label?: string }; metrics: Record<string, number | null> };
+
 
 const prompts = [
   { icon: Zap, title: 'Get started', question: 'How do I build my first NitroStack MCP server?' },
@@ -238,10 +239,7 @@ function Reports({ api, evaluation }: { api: Api; evaluation: boolean }) {
       {!evaluation && <label className="selectChip"><span className="srOnly">Date range</span><select value={days} onChange={event => { setUsage(undefined); setDays(Number(event.target.value)); }}><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option></select><ChevronDown size={13}/></label>}
     </PageHeading>
     {error && <p className="error" role="alert">{error}</p>}
-    {evaluation ? runs?.length ? <div className="tableWrap"><table><thead><tr><th>Configuration</th><th>Run date</th><th>Queries</th><th>Recall@10</th><th>nDCG@10</th><th>p50 latency</th><th>p95 latency</th><th>Cost/query</th></tr></thead>
-      <tbody>{runs.map(run => <tr key={run._id}><td><strong>{run.config.label || 'Retrieval run'}</strong></td><td>{new Date(run.timestamp).toLocaleString()}</td>
-        {['queries', 'recallAt10', 'ndcgAt10', 'p50Ms', 'p95Ms', 'costPerQuery'].map(name => <td key={name}>{name === 'costPerQuery' ? money(run.metrics[name] ?? null) : run.metrics[name]?.toLocaleString(undefined, { maximumFractionDigits: 3 }) ?? '—'}</td>)}
-      </tr>)}</tbody></table></div> : !error && <Empty icon={<FlaskConical size={24}/>} title={runs ? 'No saved evaluation runs' : 'Loading evaluation runs'}>{runs ? 'Results will appear here after an evaluation run is saved.' : 'Reading stored metrics from Atlas.'}</Empty>
+    {evaluation ? runs?.length ? <EvaluationTable runs={runs}/> : !error && <Empty icon={<FlaskConical size={24}/>} title={runs ? 'No saved evaluation runs' : 'Loading evaluation runs'}>{runs ? 'Results will appear here after an evaluation run is saved.' : 'Reading stored metrics from Atlas.'}</Empty>
       : usage?.length ? <div className="tableWrap"><table><thead><tr><th>Provider</th><th>Model</th><th>Calls</th><th>Reported tokens</th><th>Reported / estimated spend</th></tr></thead>
         <tbody>{usage.map(row => <tr key={row.provider + row.model}><td>{row.provider}</td><td><strong>{row.model}</strong></td><td>{row.calls.toLocaleString()}</td>
           <td>{row.unreportedTokens === row.calls ? '—' : row.tokens?.toLocaleString()}{row.unreportedTokens > 0 && <small>{row.unreportedTokens} calls without token counts</small>}</td>

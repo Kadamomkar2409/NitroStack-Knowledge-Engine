@@ -90,3 +90,9 @@ The original evaluator remained active. A tenant-scoped read found 23 retrieval 
 - The shared upload parser extracted 14 numbered pages from the tracked PRD PDF and read the real PRD Markdown, built frontend HTML, and installed TypeScript license text. This covers parsing only. The upload-to-index workflow remains pending.
 - Production dependency audits returned two high findings at the root and zero in the standalone backend. Both package manifests matched their lockfile dependency declarations.
 - The retrieval verifier refused to print a comparison with zero of twelve stored configurations. After completion it checks the question IDs, workspace labels, leakage flags, ranking scores, costs and timing aggregates before printing the comparison.
+
+### Local evaluation-view verification after 2e30d64
+
+The evaluator and monitor execution sessions were unavailable. Windows showed no matching processes. The run-owned vault identity verified 51 retrieval scores, 94 completed answer checkpoints and zero complete retrieval configurations. No evaluation writes or provider requests were made.
+
+Production build, lint, type check and the authorized frontend read-only suite passed. The evaluation view now shows the embedding model, retrieval configuration, available grounded accuracy, phase and measured question count, including older smoke records. The integration test rendered both real stored reports, checked their model, count and cost, and compared the Next and standalone backend responses. The standalone handler returned 401 without credentials and 200 with no-store for the authorized read. Deployed workflows still require separate verification.
