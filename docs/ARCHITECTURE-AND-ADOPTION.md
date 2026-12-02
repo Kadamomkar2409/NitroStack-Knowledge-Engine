@@ -46,3 +46,5 @@ Keep provider selection in environment configuration, data access in `backend/co
 - The README documents NitroCloud as a target, but the current audit did not verify a NitroCloud MCP deployment.
 - Dependency audit reports two high Zod findings through NitroStack Core; no compatible published Zod 3 patch is available. See [test evidence](TEST-EVIDENCE.md).
 - Upload-format validation and live provider 429 recovery remain outstanding. Real failed-ingestion persistence/recovery and redaction are verified; see [test evidence](TEST-EVIDENCE.md).
+
+A separate clean local clone at commit 2e30d64 installed all 426 root packages with npm ci --offline --no-audit --no-fund and passed npm run build without the project's ignored environment files. This verifies installation and compilation from the lockfile. Runtime integration still needs the documented credentials and services.
