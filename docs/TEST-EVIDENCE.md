@@ -81,3 +81,12 @@ npm run test:mcp:live
 ```
 
 The live security suite creates real temporary Atlas workspaces/documents and touches external providers. Run it only after checking free quotas. It performs its cleanup after successful verification; a failed run prints a run namespace for safe inspection.
+
+## Verification during the retrieval run
+
+The original evaluator remained active. A tenant-scoped read found 23 retrieval scores, 94 completed answer checkpoints, and zero completed retrieval configurations at the time of inspection. OpenRouter key metadata returned zero available daily free requests.
+
+- The existing build passed `npm run test:mcp:stdio:live` on Node 24.22.3, including Atlas reads, seven tools, three resources and EOF shutdown. NitroStudio Desktop showed the existing STDIO project and the seven tool names. This inspection did not execute a desktop tool.
+- The shared upload parser extracted 14 numbered pages from the tracked PRD PDF and read the real PRD Markdown, built frontend HTML, and installed TypeScript license text. This covers parsing only. The upload-to-index workflow remains pending.
+- Production dependency audits returned two high findings at the root and zero in the standalone backend. Both package manifests matched their lockfile dependency declarations.
+- The retrieval verifier refused to print a comparison with zero of twelve stored configurations. After completion it checks the question IDs, workspace labels, leakage flags, ranking scores, costs and timing aggregates before printing the comparison.

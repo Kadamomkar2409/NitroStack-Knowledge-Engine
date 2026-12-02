@@ -40,3 +40,5 @@ This mode measures 100 labels per configuration on Atlas and Voyage. Positive la
 Older completed answer rows stored combined latency and cost. Retrieval-only mode remeasures those searches once and preserves the original answers. For unanswered rows it saves passages for the ordinary answer evaluator to consume after a verified quota reset. Wait for the retrieval worker to exit before starting the answer worker to keep the shared Voyage request spacing intact.
 
 The original quota-stop count included a lifecycle record. A question-scoped Atlas count verified 94 completed answer rows and one pending retrieval at the start of this phase.
+
+With the same resume variables and pinned Node runtime, run `node --env-file-if-exists=.env.local --import tsx scripts/verify-retrieval.ts` to verify all twelve stored configurations and print the comparison. A partial matrix exits with an error.
