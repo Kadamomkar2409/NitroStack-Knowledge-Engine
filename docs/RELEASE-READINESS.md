@@ -4,16 +4,16 @@
 
 | Area | Status | Evidence / next action |
 |---|---|---|
-| Unit/type/build/lint | PASS | 8 unit tests, TypeScript check, current production build and configured Next.js ESLint pass. This turn changed evaluation/test scripts and docs only; no production bundle source changed. |
+| Unit/type/build/lint | PASS | This turn: 8 unit tests, TypeScript check, ESLint, MCP TypeScript build and full Next.js production build passed. No application source was changed. |
 | Dependency security | PARTIAL / BLOCKER | Critical `cross-spawn` fixed with compatible 7.1.0 override. Two high findings remain for Zod 3 through NitroStack Core; the patched Zod version is a major upgrade outside the SDK's declared range. |
 | Atlas | PASS, scoped | Existing application DB responds; two app indexes on `chunks` are READY/queryable. Other databases and cluster-wide index inventory were not inspected. |
 | Workspace security | PASS | Real auth, RBAC, tenant/visibility predicates and foreign-session checks passed over HTTP MCP, STDIO and REST. |
-| Provider usage | PARTIAL | Atlas Free Usage balances were user-verified. OpenRouter was confirmed free-tier before the benchmark; the harness paused at its daily request cap. No paid inference was used. Remaining daily quota is not rechecked while paused. |
+| Provider usage | PARTIAL | Read-only OpenRouter metadata confirmed 50 free-model requests remained; the evaluator used exactly 50 attempts and paused at the cap. The run-owned tenant records 94 successful free answers / 92,664 tokens / $0 reported OpenRouter cost and a $0.00129346 published-price Voyage estimate. No billing was enabled. Verify reset before resuming. |
 | MCP HTTP/STDIO | PASS, local | Production HTTP auth and STDIO passed. NitroStudio Desktop v1.4.22 successfully executed a grounded `answer_question` through the existing STDIO project on Node 24.22.3. |
 | Frontend/backend public availability | PARTIAL | Frontend root returned 200; unauthenticated backend/frontend API sessions returned the expected 401. Authenticated deployed health and workflows remain unverified. |
 | Vercel project settings | BLOCKED | No local Vercel project links, CLI auth or control-plane access. Do not change existing deployment settings until reviewed. |
 | NitroCloud MCP deployment | UNVERIFIED | No deployment status or URL was confirmed in this audit. |
-| Full evaluation | PAUSED / PARTIAL | 45 question checkpoints and one retrieval checkpoint are saved for `voyage-4-lite` / Vector; the 12-configuration matrix requires later daily quota windows. See [resume instructions](MILESTONE-6-RESUME.md). |
+| Full evaluation | PAUSED / PARTIAL | 95/100 question checkpoints for `voyage-4-lite` / Vector and the earlier retrieval checkpoint are saved; the 12-configuration matrix requires later daily quota windows. See [resume instructions](MILESTONE-6-RESUME.md). |
 | Recording | PENDING | Use the mentor walkthrough below after authenticated deployed workflows pass. |
 
 ## NitroStudio desktop verification
