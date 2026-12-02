@@ -42,3 +42,11 @@ Older completed answer rows stored combined latency and cost. Retrieval-only mod
 The original quota-stop count included a lifecycle record. A question-scoped Atlas count verified 94 completed answer rows and one pending retrieval at the start of this phase.
 
 With the same resume variables and pinned Node runtime, run `node --env-file-if-exists=.env.local --import tsx scripts/verify-retrieval.ts` to verify all twelve stored configurations and print the comparison. A partial matrix exits with an error.
+
+## Supervised retrieval resume
+
+With the resume variables above and Node 24.22.3 on PATH, the dedicated entry point is `node --env-file-if-exists=.env.local --import tsx scripts/resume-retrieval.ts`. The current run uses a hidden Windows process with the repository as its working directory. Use its PID and the ignored run-specific worker log to check its state. Starting the entry point while it is active is unnecessary.
+
+Both evaluator phases acquire an Atlas lock in the isolated checkpoint collection. Existing retrieval scores are skipped and cached passages are reused. The retrieval phase reserves a conservative rolling token allowance as well as spacing Voyage requests. If the worker terminates abruptly, its lock can remain. Investigate the recorded phase, process ownership and last persisted checkpoint before considering recovery. A timeout or an old lock timestamp alone does not establish that the owner has stopped.
+
+After retrieval the same process runs the read-only twelve-configuration verifier, writes the comparison report and records the verified result in the evidence and compliance documents. A failed phase ends the process. No automatic restart or grounded-answer phase is scheduled.

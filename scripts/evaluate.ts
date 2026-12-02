@@ -61,6 +61,27 @@ const openRouterAttempts = { started: 0 };
 let freeModelDailyBudget = Number.POSITIVE_INFINITY;
 let pauseForDailyQuota = false;
 let providerPacingWaitMs = 0;
+const voyageWindow: { at: number; tokens: number }[] = [];
+async function reserveVoyage(body: BodyInit | null | undefined) {
+  if (typeof body !== 'string') throw new Error('Unknown Voyage input.');
+  const payload = JSON.parse(body);
+  const queryBytes = Buffer.byteLength(payload.query || '');
+  const texts: string[] = payload.documents ?? payload.input;
+  // Bound each input by UTF-8 bytes, counting the query for every reranking pair.
+  const allowance = texts.reduce((sum, text) => sum + Buffer.byteLength(text) + queryBytes + 16, 0);
+  if (allowance > 10_000) throw new Error('Voyage request exceeds conservative token budget.');
+  for (;;) {
+    const now = performance.now();
+    while (voyageWindow.length && voyageWindow[0].at + 60_001 <= now) voyageWindow.shift();
+    if (allowance + voyageWindow.reduce((sum, call) => sum + call.tokens, 0) <= 10_000) {
+      voyageWindow.push({ at: now, tokens: allowance });
+      return;
+    }
+    const started = performance.now();
+    await delay(Math.max(1, voyageWindow[0].at + 60_001 - started));
+    providerPacingWaitMs += performance.now() - started;
+  }
+}
 globalThis.fetch = (input, init) => {
   const url = new URL(input instanceof Request ? input.url : String(input));
   const origin = url.origin;
@@ -76,6 +97,7 @@ globalThis.fetch = (input, init) => {
       // against the daily free allowance, so never let retry logic cross this boundary.
       claimFreeModelAttempt(openRouterAttempts, freeModelDailyBudget);
     }
+    if (retrievalOnly && origin === voyageOrigin) await reserveVoyage(init?.body);
     let response: Response;
     try {
       response = await nativeFetch(input, { ...init, signal: AbortSignal.timeout(60_000) });
@@ -129,7 +151,14 @@ async function getAnswerQuota() {
   return Math.floor(remaining);
 }
 
+// Both phases use the same uniquely indexed Atlas key across processes and hosts.
+const locks = database().collection<{ _id: string; owner: string; startedAt: Date }>('eval_checkpoints');
+const lockId = `evaluation-worker:${identity.tenantId}:${runId}`;
+const owner = crypto.randomUUID();
+let locked = false;
 try {
+  await locks.insertOne({ _id: lockId, owner, startedAt: new Date() });
+  locked = true;
   if (!retrievalOnly) freeModelDailyBudget = await getAnswerQuota();
   const lifecycle = database().collection('eval_checkpoints');
   // Re-ingest a real source into the isolated tenant with a metadata version change,
@@ -138,6 +167,7 @@ try {
   const updateUrl = 'https://docs.nitrostack.ai/docs/getting-started/quickstart';
   const updateSaved = await lifecycle.findOne({ tenantId: identity.tenantId, checkpointId: `${runId}:lifecycle-update`, status: 'complete' });
   let updatePropagationMs: number | null = typeof updateSaved?.durationMs === 'number' ? updateSaved.durationMs : null;
+  if (retrievalOnly && updatePropagationMs === null) throw new Error('Missing lifecycle checkpoint for retrieval resume.');
   if (updatePropagationMs === null) {
     const updateDoc = await documents().findOne({ ...tenantFilter(identity), collectionId: collection, 'source.url': updateUrl,
       embeddingModel: 'voyage-4', status: 'indexed' });
@@ -362,5 +392,7 @@ try {
 } finally {
   process.env.EMBEDDING_MODEL = 'voyage-4';
   globalThis.fetch = nativeFetch;
-  await closeDatabase();
+  try {
+    if (locked) await locks.deleteOne({ _id: lockId, owner });
+  } finally { await closeDatabase(); }
 }
