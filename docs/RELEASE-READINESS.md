@@ -4,14 +4,14 @@
 
 | Area | Status | Evidence / next action |
 |---|---|---|
-| Unit/type/build/lint | PASS | Eight unit tests, TypeScript, configured ESLint, MCP compilation and the Next.js production build passed. |
+| Unit/type/build/lint | PASS | Ten tests, TypeScript, configured ESLint, MCP compilation and both Next.js production build configurations passed. |
 | Dependency security | PARTIAL / BLOCKER | Critical `cross-spawn` fixed with compatible 7.1.0 override. Two high findings remain for Zod 3 through NitroStack Core; the patched Zod version is a major upgrade outside the SDK's declared range. |
 | Atlas | PASS, scoped | Existing application DB responds; two app indexes on `chunks` are READY/queryable. Other databases and cluster-wide index inventory were not inspected. |
 | Workspace security | PASS | Real auth, RBAC, tenant/visibility predicates and foreign-session checks passed over HTTP MCP, STDIO and REST. |
 | Provider usage | PARTIAL | Read-only OpenRouter metadata confirmed 50 free-model requests remained; the evaluator used exactly 50 attempts and paused at the cap. The run-owned tenant records 94 successful free answers / 92,664 tokens / $0 reported OpenRouter cost and a $0.00129346 published-price Voyage estimate. No billing was enabled. Verify reset before resuming. |
 | MCP HTTP/STDIO | PASS, local | Production HTTP auth and STDIO passed. NitroStudio Desktop v1.4.22 successfully executed a grounded `answer_question` through the existing STDIO project on Node 24.22.3. |
-| Frontend/backend public availability | PARTIAL | Frontend root returned 200; unauthenticated backend/frontend API sessions returned the expected 401. Authenticated deployed health and workflows remain unverified. |
-| Vercel project settings | BLOCKED | No local Vercel project links, CLI auth or control-plane access. Do not change existing deployment settings until reviewed. |
+| Frontend/backend public availability | PARTIAL | Both production domains passed authenticated session, collection, document, evaluation and usage reads. Chrome rendered production Collections, Evaluation and Usage. Inference, uploads and provider health remain open. |
+| Vercel project settings | REVIEW REQUIRED | Authenticated project and deployment reads found different revisions and a backend built from the repository root with Next.js. See the deployment evidence below before approving a push to main. |
 | NitroCloud MCP deployment | UNVERIFIED | No deployment status or URL was confirmed in this audit. |
 | Full evaluation | PARTIAL | Retrieval and grounded answers are separate phases. The retrieval worker was last observed progressing. Grounded answers paused at 94 completed question/configuration rows. See [resume instructions](MILESTONE-6-RESUME.md). |
 | Recording | PENDING | Use the mentor walkthrough below after authenticated deployed workflows pass. |
@@ -34,7 +34,7 @@ Milestone 7 has prior lifecycle and metering evidence. The local browser now cov
 Milestone 8 still needs authenticated verification of the existing Vercel surfaces, a verified NitroCloud MCP endpoint and a recorded walkthrough. The dependency release gate also remains open. Both published Core channels require Zod 3 and the registry has no patched release in that range. Recheck upstream compatibility before updating the lockfile. [Test evidence](TEST-EVIDENCE.md)
 
 - Obtain an upstream compatible Zod security fix for the installed NitroStack Core dependency, then rerun schema/MCP regressions.
-- Verify the existing Vercel project settings and authenticated deployed workflows with authorized read-only account access and confirmed free usage headroom.
+- Approve the intended Vercel project roots, framework settings, runtime and Git deployment behavior. Recheck these against the next approved deployment.
 - Verify the production NitroCloud MCP deployment and complete the recorded real-system walkthrough.
 - Let the existing Milestone 6 retrieval worker finish and verify its matrix. Resume grounded answers only after worker exit, a verified free-quota reset and approval.
 - The full evaluation still needs multiple daily quota windows; do not exceed OpenRouter free limits.
@@ -43,12 +43,21 @@ Milestone 8 still needs authenticated verification of the existing Vercel surfac
 
 Use an authenticated Vercel account with access to the existing projects `nitrostack-knowledge-engine` and `nitrostack-knowledge-backend`.
 
-The Vercel CLI is not installed and the current browser session is not authenticated; the previous login flow reached GitHub sign-in, which was left untouched. To unblock read-only project inspection, sign in to Vercel in the browser with an account that can view both existing projects and provide the team/workspace slug. Do not send passwords, cookies, API tokens or screenshots containing secrets. Before any deployed API calls, confirm the projects have free-tier function headroom and no paid usage will accrue; otherwise we will keep testing local routes only.
+The isolated review used an existing CLI session and read-only project, deployment and billing metadata. Both project defaults reported Node 26.x and no explicit root directory. Both projects had the five required server configuration names set. The frontend production configuration listed `BACKEND_URL` as missing. Name presence alone does not establish which rewrite was compiled in a past CLI build.
+
+| Production alias | Active deployment snapshot | Follow-up |
+| --- | --- | --- |
+| nitrostack-knowledge-engine.vercel.app | `dpl_2hCWtm44gXb1fhNNHK76b4joKS3y`, CLI, READY, `c1b97a4`, Next.js, Node setting 24.x. The project did not report a Git repository link. | Decide how this project will track the approved revision. For split routing, supply the intended HTTPS backend origin at build time. |
+| nitrostack-knowledge-backend.vercel.app | `dpl_9oeAC88sRfmxK7YxSHUa1DUNjGfQ`, Git main, READY, `281f264`, Next.js, repository root, Node setting 26.x. | For the standalone handler, select `backend/`, the applicable Node functions preset and Node 24.x. Confirm the effective function runtime and routes after an approved deployment. |
+
+The backend's Git integration makes a push to main a potential production deployment. Review its deployment trigger with the owner before pushing. Keep settings changes and deployment approvals distinct from the local merge.
+
+For local integration, first confirm the Milestone 6 worker has exited, its verifier passed all 1,200 retrieval scores and twelve configurations, and its generated report and evidence are saved on main. On merge approval, merge `milestone-8-isolated` into the existing main history. Reconcile both sets of evidence in shared Markdown files and rerun unit, type, lint, build, audit and transport checks. Obtain separate push approval after reviewing the Git deployment trigger. Keep the worktree until integration has succeeded and the owner confirms removal.
 
 1. Inspect each project and record its production domain, Git repository/branch, root directory, framework, build command, output configuration, runtime and deployment status.
 2. Compare production environment-variable **names and set/missing state only** against `.env.example`; do not reveal or rotate values.
 3. Confirm the frontend points to the existing backend or same-origin route. Do not edit project variables during the audit.
-4. After free-tier headroom is confirmed, with the existing workspace key entered only into the frontend password field, verify Connect Workspace, Chat, exact Search (`createServer`), Collections/index status, Evaluation, and Usage. Chat/Search may call embedding or LLM providers; skip them until provider free quotas are confirmed. Check citations/source ownership and role-limited controls.
+4. After free-tier headroom is confirmed, verify Connect Workspace, Collections, Evaluation and Usage. Record the active revision and which domain served each request. Reserve Chat, Search, provider health and fresh uploads for an approved provider window.
 5. The backend `/api/health` route calls Voyage and OpenRouter. Call it only after free-tier and billing safety are confirmed; do not put the key in a URL, screenshot, shell argument or log.
 6. Record the timestamp, deployment IDs and pass/fail outcome. Do not redeploy or alter environment variables without separate approval.
 
@@ -66,6 +75,10 @@ The Vercel CLI is not installed and the current browser session is not authentic
 | NitroStudio shows `Tool execution failed` for `answer_question` | Rebuild and reconnect the updated STDIO server. An empty optional model field is accepted and selects the configured default; run the answer retest only after confirming provider quota and billing safety. |
 
 ## Mentor walkthrough script
+
+For NitroCloud verification, obtain the existing app's MCP endpoint from its overview and check the revision in MCP Deployments. Confirm HTTPS, anonymous denial, authenticated initialization, seven-tool discovery, and a workspace-scoped collection read. Record the endpoint and revision in the README when verified. [NitroCloud apps](https://docs.nitrostack.ai/docs/cloud/apps)
+
+For the recording, note the frontend, API and MCP deployment revisions and UTC time. Connect before starting capture, keep the credential field and developer tools off camera, and play back the saved video to check the source citations and credential privacy before sharing.
 
 Record this only after the deployed authenticated checks pass. Use a real indexed docs page and the normal user workspace; keep all credentials out of the recording.
 

@@ -46,8 +46,8 @@ Audit date: 2026-12-02. The PRD and `AGENTS.md` remain the sources of truth. Sta
 | 4 MCP and security | PASSED | Real cross-tenant HTTP/STDIO/REST tests; current regression repeated auth, RBAC, session and leakage checks. |
 | 5 Answers | PASSED | Real grounded answer, citation, NOT_FOUND, confidence and prompt-injection evidence. |
 | 6 Evaluation | PARTIAL | All 100 labels resolve against 8 real docs/141 source chunks; isolated copies for voyage-4, voyage-4-lite and voyage-4-large are prepared using existing indexes. Run `ca5f4ad2677245b6abb2ee8e` has 94/100 complete vector-only/voyage-4-lite checkpoints and a prior retrieval checkpoint; it paused after exactly 50 free-model attempts. The 12-configuration acceptance is not met. |
-| 7 Lifecycle and cost | PARTIAL | Real update/delete propagation, usage/cost reporting, failed-state retries, successful provider recovery, idempotency, and live title/body redaction passed. NitroStudio answered through STDIO. Local authenticated frontend route reads passed; deployed authenticated workflows and all real upload formats remain unverified. |
-| 8 Release | PARTIAL | Setup/architecture/adoption docs and a real NitroStudio answer test are present. The Vercel CLI is absent and account sign-in is unavailable; NitroCloud deployment and a recorded walkthrough remain unverified. |
+| 7 Lifecycle and cost | PARTIAL | Prior real lifecycle, metering, retry and redaction checks passed. The deployed frontend rendered authenticated Collections, Evaluation and Usage. Deployed chat/search and successful upload-to-index checks for the four formats remain open. |
+| 8 Release | PARTIAL | Setup, architecture, adoption and walkthrough instructions are present. Authenticated Vercel reads and local HTTP/STDIO passed. Production deployment settings need alignment. NitroCloud verification, provider-backed deployment checks and the recording remain open. |
 
 ## Completion measure
 
@@ -55,8 +55,8 @@ Audit date: 2026-12-02. The PRD and `AGENTS.md` remain the sources of truth. Sta
 
 ## Next work, in dependency order
 
-1. After the next OpenRouter free quota reset, resume run `ca5f4ad2677245b6abb2ee8e` with the same workspace/collection values documented in [test evidence](TEST-EVIDENCE.md); do not delete its workspaces, credentials, or checkpoints.
-2. Obtain authorized read-only Vercel dashboard access for both existing projects. Confirm free function headroom before authenticated deployed API calls.
+1. Wait for the existing retrieval worker and its verifier to finish. Check the saved comparison and preserve the run evidence on main. Any later answer resume uses the same run, a verified free allowance and user approval.
+2. Review the Vercel project settings and production revisions recorded in [release readiness](RELEASE-READINESS.md). Approve the intended Git deployment behavior before a main-branch push.
 3. Resolve the Zod 3 advisory through a compatible upstream NitroStack Core release; current stable/beta metadata still require Zod 3. Do not force a major override.
 4. Verify NitroCloud MCP deployment and record the actual walkthrough after deployed workflows pass.
 5. Exercise remaining real upload formats and deployed frontend workflows only after their source files and free platform headroom are verified.

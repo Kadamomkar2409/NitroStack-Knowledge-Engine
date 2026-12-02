@@ -124,6 +124,8 @@ To redeploy the standalone API, configure the server variables on its Vercel pro
 npx vercel deploy backend --prod --project nitrostack-knowledge-backend
 ```
 
-Set `BACKEND_URL` in the frontend's `.env.local` to the backend origin. Next.js forwards local `/api/*` requests to that origin when the variable is set.
+For a split deployment, set `BACKEND_URL` in the frontend project's build environment to the trusted HTTPS origin of the backend. Next.js forwards same-origin `/api/*` requests and their workspace authorization header to that origin. Local development also accepts HTTP on localhost, 127.0.0.1 and IPv6 loopback. Rebuild when the origin changes. Without this setting, the bundled API needs the backend's server variables.
+
+For an HTTP container on NitroCloud, build with `npm ci && npm run build:mcp` and start with `npm start`. Set `MCP_HOST` to `0.0.0.0` if the platform routes requests through a container interface. The default is loopback for desktop use. Use the platform-provided `PORT` and terminate TLS at ingress. Verify the assigned HTTPS endpoint with a real MCP client before recording it here. STDIO uses the separate Windows launcher.
 
 The shared core uses externally generated Voyage embeddings. The full 100-question matrix has started in an isolated three-model corpus and is checkpointed for resume; it is not yet complete and no full comparison report is claimed. Automated Atlas embeddings are not used. The current repository and deployment audit, requirement matrix, test evidence, remaining blockers and mentor walkthrough are in [PRD compliance](docs/PRD-COMPLIANCE.md), [test evidence](docs/TEST-EVIDENCE.md), [architecture and adoption](docs/ARCHITECTURE-AND-ADOPTION.md), and [release readiness](docs/RELEASE-READINESS.md).

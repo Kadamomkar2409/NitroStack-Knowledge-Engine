@@ -4,6 +4,16 @@ Audit date: 2026-12-02. No production deployment settings or Atlas production re
 
 ## Local code checks
 
+### Isolated Milestone 8 release review
+
+The release branch began at `281f264`. Node 24.22.3 installed both lockfiles in the separate worktree. Both the bundled and split-site Next.js production builds passed, along with MCP compilation, TypeScript, configured lint and ten tests. The new regressions cover remote HTTPS and local loopback rewrites, both REST entry points' Bearer challenges, no-store responses and denied cross-origin preflight. The UI uses a same-origin proxy. Neither REST entry point grants a foreign browser origin access.
+
+A production Next.js process forwarded four real requests to the separate local backend handler. Anonymous session returned 401, authorized session and evaluation returned 200, and invalid usage period returned a structured 400. The authenticated Atlas route suite checked eight documents, one collection, four usage groups and two saved evaluations. MCP HTTP passed its credential and session checks on an explicitly selected second loopback address. The default loopback address did not accept that listener. Compiled STDIO passed resource reads, seven-tool discovery, Atlas usage and collections, and clean shutdown. Prior live cross-tenant tests are recorded below. The isolated review used no new cross-tenant fixtures, provider inference or benchmark records.
+
+The root npm audit still reported two high package entries for GHSA-mrhx-c7xc-m3w5. The backend audit was clean. Neither Core 1.1.3 nor the 1.1.4 beta accepts the patched Zod major, and 3.25.76 was still the latest published 3.x.
+
+Before the production reads, Vercel reported Hobby usage of 31 out of 1,000,000 included function invocations, under 0.01 active CPU hours out of four and 0.02 GB-hours of memory out of 360. On both documented HTTPS aliases, anonymous session returned 401, authenticated session matched the expected tenant, and collections, documents, evaluation and usage returned 200 with the expected response shapes. In Chrome, the deployed frontend rendered eight document rows, two evaluation rows and four usage rows. These checks used GET requests only. The health endpoint invokes an embedding model and was excluded. Project settings, snapshot IDs and the backend root discrepancy are recorded in [release readiness](RELEASE-READINESS.md).
+
 ### Production-readiness recheck during the retrieval benchmark
 
 - On Node 24.22.3, all eight unit tests, the TypeScript check, configured frontend lint, and the MCP and Next.js production builds passed.
