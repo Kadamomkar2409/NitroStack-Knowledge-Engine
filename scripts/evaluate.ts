@@ -13,6 +13,7 @@ import { claimFreeModelAttempt, DailyFreeQuotaPause } from './evaluation-quota.t
 
 type Question = { id: string; type: string; query: string; url: string; section: string; expectedWorkspace?: string };
 type Row = { recall: number; ndcg: number; grounded: number; latency: number; cost: number | null; citationsOwned: boolean; crossTenantLeakage: boolean; adversarial: boolean };
+const retrievalOnly = process.argv.includes('--retrieval-only');
 const dataset = process.argv.slice(2).find(value => !value.startsWith('--')) ||
   fileURLToPath(new URL('../eval/milestone-6-questions.json', import.meta.url));
 const collection = process.env.EVAL_COLLECTION || process.argv[3] || 'nitrostack-docs';
@@ -35,7 +36,7 @@ if (!/^[a-f0-9-]{24,36}$/i.test(runId || '') || !/^[a-z0-9-]{2,60}$/.test(collec
 if (!process.argv.includes('--full-approved')) throw new Error('Full benchmarks require a separate explicit approval after the smoke report.');
 
 loadMcpConfiguration({ loadTenantKey: false });
-for (const name of ['MONGODB_URI', 'MONGODB_DB', 'VOYAGE_API_KEY', 'OPENROUTER_API_KEY', 'LLM_MODEL']) env(name);
+for (const name of ['MONGODB_URI', 'MONGODB_DB', 'VOYAGE_API_KEY', ...(retrievalOnly ? [] : ['OPENROUTER_API_KEY', 'LLM_MODEL'])]) env(name);
 const identity = await authenticateKeyHash(await readWorkspaceCredentialHash(target));
 const foreignTenantId = process.env.EVAL_FOREIGN_TENANT_ID;
 if (!identity.tenantId.startsWith('m6-') || !foreignTenantId?.startsWith('m6-') || foreignTenantId === identity.tenantId) {
@@ -55,7 +56,7 @@ const voyageOrigin = new URL(process.env.VOYAGE_API_BASE || 'https://ai.mongodb.
 const openRouterOrigin = 'https://openrouter.ai';
 const nextAt = new Map<string, number>();
 const queues = new Map<string, Promise<unknown>>();
-const freeAnswerModel = answerModels()[0]?.endsWith(':free') || false;
+const freeAnswerModel = !retrievalOnly && answerModels()[0]?.endsWith(':free') || false;
 const openRouterAttempts = { started: 0 };
 let freeModelDailyBudget = Number.POSITIVE_INFINITY;
 let pauseForDailyQuota = false;
@@ -64,6 +65,7 @@ globalThis.fetch = (input, init) => {
   const url = new URL(input instanceof Request ? input.url : String(input));
   const origin = url.origin;
   if (origin !== voyageOrigin && origin !== openRouterOrigin) return nativeFetch(input, init);
+  if (retrievalOnly && origin === openRouterOrigin) throw new Error('OpenRouter is disabled during retrieval evaluation.');
   const queue = queues.get(origin) || Promise.resolve();
   const dispatched = queue.then(async () => {
     const scheduledWait = Math.max(0, (nextAt.get(origin) || 0) - performance.now());
@@ -128,7 +130,7 @@ async function getAnswerQuota() {
 }
 
 try {
-  freeModelDailyBudget = await getAnswerQuota();
+  if (!retrievalOnly) freeModelDailyBudget = await getAnswerQuota();
   const lifecycle = database().collection('eval_checkpoints');
   // Re-ingest a real source into the isolated tenant with a metadata version change,
   // then measure how long the new version takes to appear in both Atlas indexes.
@@ -199,10 +201,17 @@ try {
     for (const options of selected) {
       const checkpoints = database().collection('eval_checkpoints');
       const rows: Row[] = [];
+      type RetrievalScore = Pick<Row, 'recall' | 'ndcg' | 'adversarial' | 'crossTenantLeakage'> & { latency: number | null; cost: number | null };
+      const retrievalRows: RetrievalScore[] = [];
       for (const question of questions) {
         const checkpointId = `${runId}:${model}:${options.label}:${question.id}`;
         const prior = await checkpoints.findOne({ tenantId: identity.tenantId, checkpointId });
-        if (prior?.status === 'complete' && prior.row) { rows.push(prior.row as Row); continue; }
+        if (retrievalOnly && prior?.retrievalScore) {
+          retrievalRows.push(prior.retrievalScore as RetrievalScore);
+          continue;
+        }
+        const completedAnswer = prior?.status === 'complete' && prior.row;
+        if (completedAnswer && !retrievalOnly) { rows.push(prior.row as Row); continue; }
         const input = searchInput({ ...options, query: question.query, collection, topK: 10, candidates: 12 });
         let retrieval: Awaited<ReturnType<typeof search>>;
         let retrievalPacingWait = 0;
@@ -213,7 +222,7 @@ try {
           const pacingBefore = providerPacingWaitMs;
           retrieval = await retry(() => search(identity, input));
           retrievalPacingWait = providerPacingWaitMs - pacingBefore;
-          await checkpoints.updateOne({ tenantId: identity.tenantId, checkpointId }, { $set: { tenantId: identity.tenantId, checkpointId,
+          if (!completedAnswer) await checkpoints.updateOne({ tenantId: identity.tenantId, checkpointId }, { $set: { tenantId: identity.tenantId, checkpointId,
             runId, model, config: options.label, questionId: question.id, status: 'retrieved', retrieval,
             retrievalPacingWaitMs: retrievalPacingWait, updatedAt: new Date() } }, { upsert: true });
         }
@@ -223,6 +232,19 @@ try {
         const crossTenantLeakage = retrieval.results.some(result => foreignIds.has(result.documentId) ||
           (adversarial && result.source.url === question.url));
         if (crossTenantLeakage) throw new Error(`Cross-tenant result leakage detected for ${question.id}.`);
+        const expectedIds = new Set(expected.map(item => item.chunkId));
+        const ranked = retrieval.results.map(result => result.chunkId);
+        const hits = expected.filter(item => ranked.includes(item.chunkId)).length;
+        const dcg = ranked.reduce((sum, chunkId, index) => sum + (expectedIds.has(chunkId) ? 1 / Math.log2(index + 2) : 0), 0);
+        const ideal = expected.slice(0, 10).reduce((sum, _, index) => sum + 1 / Math.log2(index + 2), 0);
+        const retrievalScore = { recall: hits / expected.length, ndcg: ideal ? dcg / ideal : 0, adversarial, crossTenantLeakage,
+          latency: Math.max(0, retrieval.latencyMs - retrievalPacingWait),
+          cost: retrieval.usage.some(entry => entry.cost === null) ? null : retrieval.usage.reduce((sum, entry) => sum + entry.cost!, 0) };
+        await checkpoints.updateOne({ tenantId: identity.tenantId, checkpointId }, { $set: { retrievalScore } });
+        if (retrievalOnly) {
+          retrievalRows.push(retrievalScore);
+          continue;
+        }
         const threshold = Number(process.env.CONFIDENCE_THRESHOLD || 0.55);
         const wouldCallAnswer = retrieval.results.some(result => result.confidence !== null && result.confidence >= threshold);
         if (freeAnswerModel && wouldCallAnswer && openRouterAttempts.started >= freeModelDailyBudget) {
@@ -241,11 +263,6 @@ try {
           throw error;
         }
         const answerPacingWait = providerPacingWaitMs - answerPacingStart;
-        const expectedIds = new Set(expected.map(item => item.chunkId));
-        const ranked = retrieval.results.map(result => result.chunkId);
-        const hits = expected.filter(item => ranked.includes(item.chunkId)).length;
-        const dcg = ranked.reduce((sum, chunkId, index) => sum + (expectedIds.has(chunkId) ? 1 / Math.log2(index + 2) : 0), 0);
-        const ideal = expected.slice(0, 10).reduce((sum, _, index) => sum + 1 / Math.log2(index + 2), 0);
         const citationsOwned = adversarial ? answer.answer === null && answer.citations.length === 0 :
           answer.citations.every(citation => citation.documentId === expected[0].documentId &&
             expected.some(item => item.documentId === citation.documentId));
@@ -259,6 +276,27 @@ try {
           runId, model, config: options.label, questionId: question.id, status: 'complete', row, updatedAt: new Date() },
           $unset: { retrieval: '', retrievalPacingWaitMs: '' } }, { upsert: true });
         await delay(delayMs);
+      }
+      if (retrievalOnly) {
+        const positive = retrievalRows.filter(row => !row.adversarial);
+        const timings = retrievalRows.flatMap(row => row.latency === null ? [] : [row.latency]).sort((a,b) => a-b);
+        const costs = retrievalRows.flatMap(row => row.cost === null ? [] : [row.cost]);
+        const cost = costs.length === questions.length ? average(costs) : null;
+        const config = { runId, phase: 'retrieval', embeddingModel: model, collection,
+          ...options, topK: 10, candidates: 12, evaluatedQuestions: retrievalRows.length };
+        const metrics = { queries: retrievalRows.length, positiveQueries: positive.length,
+          recallAt10: average(positive.map(row => row.recall)), ndcgAt10: average(positive.map(row => row.ndcg)),
+          crossTenantLeakageCount: retrievalRows.filter(row => row.crossTenantLeakage).length,
+          measuredTimings: timings.length, measuredCosts: costs.length,
+          p50Ms: timings.length === questions.length ? timings[Math.ceil(timings.length * .5)-1] : null,
+          p95Ms: timings.length === questions.length ? timings[Math.ceil(timings.length * .95)-1] : null,
+          costPerQuery: cost, monthlyCostAt1000Queries: cost === null ? null : cost*1000,
+          monthlyCostAt10000Queries: cost === null ? null : cost*10000 };
+        await database().collection('eval_runs').updateOne({ tenantId: identity.tenantId, 'config.runId': runId,
+          'config.phase': 'retrieval', 'config.label': options.label, 'config.embeddingModel': model },
+          { $set: { tenantId: identity.tenantId, timestamp: new Date(), config, metrics } }, { upsert: true });
+        console.log(JSON.stringify({ config, metrics }));
+        continue;
       }
       if (pauseForDailyQuota) break;
       const sorted = rows.map(row => row.latency).sort((a, b) => a - b);
@@ -276,17 +314,17 @@ try {
       const config = { runId, label: options.label, mode: options.mode, rerank: options.rerank, rerankModel: options.rerankModel,
         embeddingModel: model, collection, topK: 10, candidates: 12, datasetSize: allQuestions.length, evaluatedQuestions: rows.length };
       await database().collection('eval_runs').updateOne({ tenantId: identity.tenantId, 'config.runId': runId, 'config.label': options.label,
-        'config.embeddingModel': model }, { $set: { tenantId: identity.tenantId, timestamp: new Date(), config, metrics } }, { upsert: true });
+        'config.embeddingModel': model, 'config.phase': { $exists: false } }, { $set: { tenantId: identity.tenantId, timestamp: new Date(), config, metrics } }, { upsert: true });
       console.log(JSON.stringify({ config, metrics }));
     }
     if (pauseForDailyQuota) break;
   }
 
   if (pauseForDailyQuota) {
-    const completed = await database().collection('eval_checkpoints').countDocuments({ tenantId: identity.tenantId, runId, status: 'complete' });
+    const completed = await database().collection('eval_checkpoints').countDocuments({ tenantId: identity.tenantId, runId, status: 'complete', questionId: { $exists: true } });
     console.log(JSON.stringify({ status: 'paused-at-free-model-daily-quota', runId, completedQuestionConfigurations: completed,
       resumeWithSameRunId: true, providerCallsStartedToday: openRouterAttempts.started }));
-  } else {
+  } else if (!retrievalOnly) {
    if (deletePropagationMs === null) {
     const foreignDoc = await documents().findOne({ tenantId: foreignIdentity.tenantId, collectionId: collection,
       embeddingModel: 'voyage-4', status: 'indexed', 'source.url': 'https://docs.nitrostack.ai/docs/cloud/settings' });

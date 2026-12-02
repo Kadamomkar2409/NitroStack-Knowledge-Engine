@@ -13,7 +13,7 @@
 | Frontend/backend public availability | PARTIAL | Frontend root returned 200; unauthenticated backend/frontend API sessions returned the expected 401. Authenticated deployed health and workflows remain unverified. |
 | Vercel project settings | BLOCKED | No local Vercel project links, CLI auth or control-plane access. Do not change existing deployment settings until reviewed. |
 | NitroCloud MCP deployment | UNVERIFIED | No deployment status or URL was confirmed in this audit. |
-| Full evaluation | PAUSED / PARTIAL | 95/100 question checkpoints for `voyage-4-lite` / Vector and the earlier retrieval checkpoint are saved; the 12-configuration matrix requires later daily quota windows. See [resume instructions](MILESTONE-6-RESUME.md). |
+| Full evaluation | PAUSED / PARTIAL | 94/100 question checkpoints for `voyage-4-lite` / Vector and one pending retrieval checkpoint are saved; the 12-configuration matrix requires later daily quota windows. See [resume instructions](MILESTONE-6-RESUME.md). |
 | Recording | PENDING | Use the mentor walkthrough below after authenticated deployed workflows pass. |
 
 ## NitroStudio desktop verification
