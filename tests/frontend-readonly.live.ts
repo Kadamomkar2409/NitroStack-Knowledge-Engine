@@ -39,7 +39,8 @@ try {
   assert.ok(Array.isArray(documentData.documents));
   const documents = documentData.documents as { _id?: unknown; status?: unknown }[];
   let statusChecked = false;
-  const document = documents.find(item => typeof item._id === 'string' && /^[a-f0-9]{64}$/.test(item._id));
+  // Refreshing a pending document can write its new index status.
+  const document = documents.find(item => item.status === 'indexed' && typeof item._id === 'string' && /^[a-f0-9]{64}$/.test(item._id));
   if (document && typeof document._id === 'string') {
     const status = await get(`documents/${document._id}/status`);
     assert.equal(status.documentId, document._id);
@@ -66,9 +67,9 @@ try {
   assert.equal(rows.length, runs.length);
   runs.forEach((run, index) => {
     const cells = rows.eq(index).find('td');
-    assert.equal(cells.eq(1).text(), run.config.embeddingModel ?? '?');
-    assert.equal(cells.eq(3).text(), String(run.metrics.queries ?? run.metrics.questions ?? '?'));
-    assert.equal(cells.eq(9).text(), run.metrics.costPerQuery?.toFixed(8) ?? '?');
+    assert.equal(cells.eq(1).text(), run.config.embeddingModel ?? '—');
+    assert.equal(cells.eq(3).text(), String(run.metrics.queries ?? run.metrics.questions ?? '—'));
+    assert.equal(cells.eq(9).text(), run.metrics.costPerQuery?.toFixed(8) ?? '—');
     if (run.config.smoke) assert.ok(cells.eq(0).text().includes('Smoke test'));
   });
 

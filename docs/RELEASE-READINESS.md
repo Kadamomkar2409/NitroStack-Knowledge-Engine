@@ -4,7 +4,7 @@
 
 | Area | Status | Evidence / next action |
 |---|---|---|
-| Unit/type/build/lint | PASS | This turn: 8 unit tests, TypeScript check, ESLint, MCP TypeScript build and full Next.js production build passed. No application source was changed. |
+| Unit/type/build/lint | PASS | Eight unit tests, TypeScript, configured ESLint, MCP compilation and the Next.js production build passed. |
 | Dependency security | PARTIAL / BLOCKER | Critical `cross-spawn` fixed with compatible 7.1.0 override. Two high findings remain for Zod 3 through NitroStack Core; the patched Zod version is a major upgrade outside the SDK's declared range. |
 | Atlas | PASS, scoped | Existing application DB responds; two app indexes on `chunks` are READY/queryable. Other databases and cluster-wide index inventory were not inspected. |
 | Workspace security | PASS | Real auth, RBAC, tenant/visibility predicates and foreign-session checks passed over HTTP MCP, STDIO and REST. |
@@ -13,7 +13,7 @@
 | Frontend/backend public availability | PARTIAL | Frontend root returned 200; unauthenticated backend/frontend API sessions returned the expected 401. Authenticated deployed health and workflows remain unverified. |
 | Vercel project settings | BLOCKED | No local Vercel project links, CLI auth or control-plane access. Do not change existing deployment settings until reviewed. |
 | NitroCloud MCP deployment | UNVERIFIED | No deployment status or URL was confirmed in this audit. |
-| Full evaluation | PAUSED / PARTIAL | 94/100 question checkpoints for `voyage-4-lite` / Vector and one pending retrieval checkpoint are saved; the 12-configuration matrix requires later daily quota windows. See [resume instructions](MILESTONE-6-RESUME.md). |
+| Full evaluation | PARTIAL | Retrieval and grounded answers are separate phases. The retrieval worker was last observed progressing. Grounded answers paused at 94 completed question/configuration rows. See [resume instructions](MILESTONE-6-RESUME.md). |
 | Recording | PENDING | Use the mentor walkthrough below after authenticated deployed workflows pass. |
 
 ## NitroStudio desktop verification
@@ -29,10 +29,14 @@ Verified on 2026-12-02: NitroStudio was connected to `KnowledgeEngine-MCP-STDIO`
 
 ## Remaining release blockers
 
+Milestone 7 has prior lifecycle and metering evidence. The local browser now covers authenticated evaluation rendering and the upload path through parsing and validation for PDF, Markdown, HTML and TXT. Successful indexing and readback of all four through the browser, and authenticated deployed workflows, are still open. Run the four positive uploads under a disposable test tenant after retrieval verification and confirmation of free Voyage allowance. Verify indexed status, source ownership and metering before cleaning up the test tenant.
+
+Milestone 8 still needs authenticated verification of the existing Vercel surfaces, a verified NitroCloud MCP endpoint and a recorded walkthrough. The dependency release gate also remains open. Both published Core channels require Zod 3 and the registry has no patched release in that range. Recheck upstream compatibility before updating the lockfile. [Test evidence](TEST-EVIDENCE.md)
+
 - Obtain an upstream compatible Zod security fix for the installed NitroStack Core dependency, then rerun schema/MCP regressions.
 - Verify the existing Vercel project settings and authenticated deployed workflows with authorized read-only account access and confirmed free usage headroom.
 - Verify the production NitroCloud MCP deployment and complete the recorded real-system walkthrough.
-- Resume the existing Milestone 6 run after the next verified OpenRouter free-quota reset. Keep the run-owned workspace, credential target, and checkpoints intact.
+- Let the existing Milestone 6 retrieval worker finish and verify its matrix. Resume grounded answers only after worker exit, a verified free-quota reset and approval.
 - The full evaluation still needs multiple daily quota windows; do not exceed OpenRouter free limits.
 
 ## Manual Vercel verification (read-only)

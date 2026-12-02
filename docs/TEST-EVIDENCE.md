@@ -4,6 +4,14 @@ Audit date: 2026-12-02. No production deployment settings or Atlas production re
 
 ## Local code checks
 
+### Production-readiness recheck during the retrieval benchmark
+
+- On Node 24.22.3, all eight unit tests, the TypeScript check, configured frontend lint, and the MCP and Next.js production builds passed.
+- Local MCP HTTP passed all eight initial credential rejection cases, session continuation checks, tool discovery and Atlas collection reads with both supported credential headers. The compiled STDIO launcher passed initialization, seven-tool discovery, resource discovery and reads, usage, collections and clean EOF. The NitroStudio desktop UI was last checked separately as recorded below.
+- Authenticated frontend routes returned one collection, eight documents, four usage groups and two saved evaluation runs in the normal workspace. Standalone backend dispatch denied unauthenticated evaluation access and returned the same rows as the frontend for the authenticated workspace. The read-only check now selects an indexed document for the status request because refreshing a pending document can persist a state transition.
+- Chrome rendered the two real evaluation rows in a local production build configured to use its bundled backend. In Collections, the file picker submitted the project PRD PDF, repository README Markdown, official NitroStack overview HTML, and plain text extracted from that overview. Each parser produced readable text. All four multipart submissions used a unique collection name and deliberately invalid visibility. Each reached backend visibility validation after parsing and displayed the server error in the browser. A malformed multipart request returned HTTP 400 with code `invalid_multipart`. Fresh persistence, indexing and retrieval for these files remain unverified. These checks sent zero embedding or answer requests.
+- The root npm audit reported two high package entries for one advisory. The standalone backend audit reported zero findings. Published Core 1.1.3 and 1.1.4-beta.1 both declare Zod `^3.25.28`. The newest published 3.x is 3.25.76 and the first patched release is 4.6.6. The transitive 4.6.7 installation under MCP Server v2 does not replace Core's 3.x resolution. [Zod advisory](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5)
+
 | Check | Result |
 |---|---|
 | `npm test` | PASS, 8 tests, 0 failed. Includes chunk bounds/metadata, server-derived filters, fail-closed auth/RBAC, retry eligibility, empty optional answer-model handling, and daily free-call retry caps. |

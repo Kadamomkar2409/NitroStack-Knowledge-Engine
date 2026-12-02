@@ -43,6 +43,9 @@ async function call<T>(token: string, path: string, init?: RequestInit): Promise
   const response = await fetch('/api/' + path, { ...init, headers, cache: 'no-store' });
   const data = await response.json().catch(() => null);
   if (!response.ok) throw new Error(data?.error?.message || `Request failed (HTTP ${response.status}).`);
+  if (data === null || typeof data !== 'object' || Array.isArray(data)) {
+    throw new Error('The backend returned an invalid response.');
+  }
   return data as T;
 }
 

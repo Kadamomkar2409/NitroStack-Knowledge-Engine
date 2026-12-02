@@ -67,7 +67,9 @@ export async function handleApi(request: Request, path: string) {
       if (path === 'ingest') {
         requireAdmin(identity);
         if (request.headers.get('content-type')?.startsWith('multipart/form-data')) {
-          const body = await request.formData();
+          let body: FormData;
+          try { body = await request.formData(); }
+          catch { throw new AppError(400, 'invalid_multipart', 'Send the file as a valid multipart form.'); }
           const file = body.get('file');
           if (!(file instanceof File)) throw new AppError(400, 'file_required', 'Select a file to upload.');
           const visibility = body.get('visibility');
