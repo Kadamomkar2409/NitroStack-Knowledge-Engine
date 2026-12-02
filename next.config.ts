@@ -12,6 +12,9 @@ const config: NextConfig = {
         backend.pathname !== '/' || backend.search || backend.hash) {
       throw new Error('BACKEND_URL must be an HTTP(S) origin.');
     }
+    if (backend.protocol === 'http:' && !['localhost', '127.0.0.1', '[::1]'].includes(backend.hostname)) {
+      throw new Error('BACKEND_URL requires HTTPS outside loopback development.');
+    }
     return {
       beforeFiles: [{ source: '/api/:path*', destination: `${backend.origin}/api/:path*` }],
     };

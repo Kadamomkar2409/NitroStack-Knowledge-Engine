@@ -18,7 +18,10 @@ async function verify() {
   const invalidKey = randomBytes(32).toString('base64url');
   const port = Number(process.argv[2] ?? 3000);
   assert.ok(Number.isInteger(port) && port > 0 && port <= 65535, 'Choose a valid local HTTP port.');
-  const url = new URL(`http://127.0.0.1:${port}/mcp`);
+  // A second loopback address verifies an explicit bind without exposing the test server.
+  const host = process.argv[3] ?? '127.0.0.1';
+  assert.ok(['127.0.0.1', '127.0.0.2'].includes(host), 'Use a local test listener.');
+  const url = new URL(`http://${host}:${port}/mcp`);
 
   async function expectUnauthorized(label: string, credentials: string[], sessionId?: string) {
     const body = sessionId ? JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list' }) : initialize;

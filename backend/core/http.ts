@@ -19,7 +19,9 @@ export async function handleApi(request: Request, path: string) {
   let resultCount: number | undefined;
   const json = (body: unknown, code = 200) => {
     status = code;
-    return Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
+    const headers = new Headers({ 'Cache-Control': 'no-store' });
+    if (code === 401) headers.set('WWW-Authenticate', 'Bearer');
+    return Response.json(body, { status, headers });
   };
   try {
     const identity = await authenticate(request.headers.get('authorization'));

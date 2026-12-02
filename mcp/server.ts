@@ -78,6 +78,7 @@ export async function startKnowledgeServer(port = Number(process.env.MCP_PORT ??
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('The MCP port must be an integer from 1 to 65535.');
   server = await McpApplicationFactory.create(KnowledgeModule);
   if (shutdownHooks) server.enableShutdownHooks();
-  await server.start({ transport: 'http', host: '127.0.0.1', port, enableCors: false });
+  const host = process.env.MCP_HOST?.trim() || '127.0.0.1';
+  await server.start({ transport: 'http', host, port, enableCors: false });
   return server;
 }
