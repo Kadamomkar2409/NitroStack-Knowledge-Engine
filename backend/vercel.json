@@ -1,19 +1,19 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
+  "outputDirectory": "public",
   "git": {
     "deploymentEnabled": { "main": false }
   },
   "functions": {
     "api/*.ts": {
-      "maxDuration": 120,
-      "includeFiles": "core/**/*.ts"
+      "maxDuration": 120
     }
   },
   "rewrites": [
     {
-      "source": "/api/:route*",
-      "destination": "/api/dispatch?__route=:route*"
+      "source": "/api/:route(.*)",
+      "destination": "/api/dispatch?__route=:route"
     }
   ]
 }
