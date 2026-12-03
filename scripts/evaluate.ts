@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
@@ -62,14 +63,34 @@ let freeModelDailyBudget = Number.POSITIVE_INFINITY;
 let pauseForDailyQuota = false;
 let providerPacingWaitMs = 0;
 const voyageWindow: { at: number; tokens: number }[] = [];
+let consecutiveVoyageFailures = 0;
+function voyageBackoff() {
+  return 30_000 * 2 ** Math.min(consecutiveVoyageFailures++, 2);
+}
 async function reserveVoyage(body: BodyInit | null | undefined) {
   if (typeof body !== 'string') throw new Error('Unknown Voyage input.');
   const payload = JSON.parse(body);
   const queryBytes = Buffer.byteLength(payload.query || '');
   const texts: string[] = payload.documents ?? payload.input;
   // Bound each input by UTF-8 bytes, counting the query for every reranking pair.
-  const allowance = texts.reduce((sum, text) => sum + Buffer.byteLength(text) + queryBytes + 16, 0);
-  if (allowance > 10_000) throw new Error('Voyage request exceeds conservative token budget.');
+  let allowance = texts.reduce((sum, text) => sum + Buffer.byteLength(text) + queryBytes + 16, 0);
+  if (allowance > 10_000 && Array.isArray(payload.documents)) {
+    const started = performance.now();
+    const result = spawnSync(process.env.EVAL_TOKENIZER_PYTHON || 'python', [
+      fileURLToPath(new URL('./count-rerank-tokens.py', import.meta.url)),
+    ], { input: body, encoding: 'utf8', windowsHide: true, timeout: 60_000 });
+    providerPacingWaitMs += performance.now() - started;
+    if (result.status !== 0 || !/^\d+$/.test(result.stdout?.trim() || '')) {
+      throw new AppError(503, 'tokenizer_unavailable', 'The Voyage rerank tokenizer could not count this request.');
+    }
+    const tokens = Number(result.stdout.trim());
+    if (!Number.isSafeInteger(tokens) || tokens < 1 || tokens > 10_000) {
+      throw new AppError(413, 'voyage_token_budget', 'Rerank request exceeds the rolling token allowance.');
+    }
+    console.info(JSON.stringify({ event: 'rerank-token-check', model: payload.model, byteBound: allowance, reservedTokens: 10_000, countedWithMargin: tokens }));
+    allowance = 10_000;
+  }
+  if (allowance > 10_000) throw new AppError(413, 'voyage_token_budget', 'Voyage request exceeds conservative token budget.');
   for (;;) {
     const now = performance.now();
     while (voyageWindow.length && voyageWindow[0].at + 60_001 <= now) voyageWindow.shift();
@@ -88,7 +109,8 @@ globalThis.fetch = (input, init) => {
   if (origin !== voyageOrigin && origin !== openRouterOrigin) return nativeFetch(input, init);
   if (retrievalOnly && origin === openRouterOrigin) throw new Error('OpenRouter is disabled during retrieval evaluation.');
   const queue = queues.get(origin) || Promise.resolve();
-  const dispatched = queue.then(async () => {
+  const pacedVoyage = retrievalOnly && origin === voyageOrigin;
+  const dispatch = async () => {
     const scheduledWait = Math.max(0, (nextAt.get(origin) || 0) - performance.now());
     await delay(scheduledWait);
     providerPacingWaitMs += scheduledWait;
@@ -104,14 +126,20 @@ globalThis.fetch = (input, init) => {
     } catch (error) {
       // A timed-out request may still have reached the provider. Space any retry
       // beyond both published request-rate limits before allowing another attempt.
-      nextAt.set(origin, performance.now() + (origin === voyageOrigin ? 22_001 : freeAnswerModel ? 3100 : 1000));
+      nextAt.set(origin, performance.now() + (pacedVoyage ? voyageBackoff() : origin === voyageOrigin ? 22_001 : freeAnswerModel ? 3100 : 1000));
       throw error;
     }
     const minimumGap = origin === voyageOrigin ? 22_001 : freeAnswerModel ? 3100 : 1000;
     let wait = minimumGap;
-    if (response.status === 429) {
+    const transient = [502, 503, 504].includes(response.status);
+    if (pacedVoyage) {
+      if (transient) wait = voyageBackoff();
+      else consecutiveVoyageFailures = 0;
+    }
+    if (response.status === 429 || (pacedVoyage && transient)) {
       const retry = response.headers.get('retry-after');
-      const seconds = retry && /^\d+(\.\d+)?$/.test(retry) ? Number(retry) * 1000 : 61_000;
+      const seconds = retry && /^\d+(\.\d+)?$/.test(retry) ? Number(retry) * 1000 :
+        retry && Number.isFinite(Date.parse(retry)) ? Date.parse(retry) - Date.now() : response.status === 429 ? 61_000 : 0;
       wait = Math.max(wait, seconds);
     }
     const remaining = response.headers.get('x-ratelimit-remaining');
@@ -119,6 +147,19 @@ globalThis.fetch = (input, init) => {
     if (remaining === '0' && reset && Number.isFinite(Number(reset))) wait = Math.max(wait, Number(reset) - Date.now());
     nextAt.set(origin, performance.now() + wait);
     return response;
+  };
+  const dispatched = queue.then(async () => {
+    if (!pacedVoyage) return dispatch();
+    // One extra attempt per provider-client attempt (four sends maximum for persistent 502s).
+    // Re-enter pacing and reserve tokens every time, retrying only the failed provider call.
+    try {
+      const response = await dispatch();
+      if (![502, 503, 504].includes(response.status)) return response;
+      await response.body?.cancel();
+    } catch (error) {
+      if (!(error instanceof TypeError || (error instanceof Error && error.name === 'TimeoutError'))) throw error;
+    }
+    return dispatch();
   });
   queues.set(origin, dispatched.then(() => undefined, () => undefined));
   return dispatched;

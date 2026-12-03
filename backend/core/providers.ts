@@ -18,7 +18,8 @@ export async function requestProvider<T>(provider: Provider, path: string, body?
         redirect: 'error',
         cache: 'no-store',
       });
-    } catch {
+    } catch (error) {
+      if (error instanceof AppError) throw error;
       if (attempt === 0) continue;
       throw new AppError(502, 'provider_unavailable', `${provider} could not be reached.`);
     }

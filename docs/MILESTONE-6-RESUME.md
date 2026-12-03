@@ -45,6 +45,26 @@ With the same resume variables and pinned Node runtime, run `node --env-file-if-
 
 ## Supervised retrieval resume
 
+### December 2 worker recovery
+
+Run `ca5f4ad2677245b6abb2ee8e` stopped at 14:48:21 UTC under PID 38032. The retrieval log recorded `provider_unavailable` with application status 502. The original client discarded the underlying exception.
+
+Before resuming, Atlas contained 635 distinct scored model/configuration/question combinations and six completed retrieval aggregates. The last saved question was `semantic-10` in voyage-4 / Hybrid + rerank-3-lite (35/100). Recall, nDCG, p50, p95, average cost and leakage count matched independent calculations for all six stored configurations. The lock was absent, the 94 completed answer rows were present, and the final twelve-configuration comparison had not been generated.
+
+The existing retrieval-only supervisor resumed under PID 24524 and acquired the same run's lock at 15:21:13 UTC. It skips previously scored questions and keeps the configured Voyage pacing and rolling token budget. Its verification phase produces the comparison after all twelve configurations finish.
+
+### Supervisor operation
+
+December 3 verification: PID 4132 acquired the run lock. The previously blocked `semantic-11` rerank input had a byte estimate of 10,472 and a model-tokenizer count of 2,541 including margin. With the full rolling window reserved, Atlas saved its retrieval score at 14:39:09 UTC, advancing from 635 to 636. Six configurations had stored reports. All 94 completed answer rows retained the same content digest across recovery.
+
+On December 2 at 15:21:49 UTC, PID 24524 exited with `provider_unavailable` (502) before saving a new score. Its lock was released. On December 3 PID 18284 repeated the stop at the same question after a successful embedding. Investigation found that the provider client could also wrap a local byte-budget rejection as a transport 502. The earlier logs contain no underlying network exception or upstream HTTP status.
+
+Retrieval now backs off for 30, 60 and then 120 seconds on successive transient Voyage failures, honoring longer provider delays. Persistent transport errors or HTTP 502/503/504 end the individual provider call after at most four sends. Each send re-enters the Voyage queue and reserves its token budget. The retrieval-only phase blocks OpenRouter.
+
+For a rerank request whose UTF-8 byte estimate exceeds 10,000, the evaluator counts the unchanged inputs using Voyage's published tokenizer for the selected model. It counts the repeated query plus a per-pair margin. If the count fits, it reserves the entire 10,000-token rolling window. A missing tokenizer or over-budget input stops the run explicitly. [Voyage tokenization](https://docs.voyageai.com/docs/tokenization)
+
+On this checkout set `$env:EVAL_TOKENIZER_PYTHON = (Resolve-Path 'node_modules/.cache/m6-tokenizer/Scripts/python.exe').Path` before launching. The isolated Python environment uses `tokenizers==0.22.2`. To recreate it after a clean install, use `python -m venv node_modules/.cache/m6-tokenizer` and that interpreter's `-m pip install tokenizers==0.22.2`. The helper downloads public tokenizer files at pinned model revisions on first use. Once both are cached, `HF_HUB_OFFLINE=1` supports offline counting. No provider key is required for counting.
+
 With the resume variables above and Node 24.22.3 on PATH, the dedicated entry point is `node --env-file-if-exists=.env.local --import tsx scripts/resume-retrieval.ts`. The current run uses a hidden Windows process with the repository as its working directory. Use its PID and the ignored run-specific worker log to check its state. Starting the entry point while it is active is unnecessary.
 
 Both evaluator phases acquire an Atlas lock in the isolated checkpoint collection. Existing retrieval scores are skipped and cached passages are reused. The retrieval phase reserves a conservative rolling token allowance as well as spacing Voyage requests. If the worker terminates abruptly, its lock can remain. Investigate the recorded phase, process ownership and last persisted checkpoint before considering recovery. A timeout or an old lock timestamp alone does not establish that the owner has stopped.
