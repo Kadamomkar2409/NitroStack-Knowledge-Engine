@@ -16,7 +16,7 @@ import { verifyEvaluationEvidence } from './evaluation-evidence.ts';
 
 type Question = { id: string; type: string; query: string; url: string; section: string; expectedWorkspace?: string };
 // citationsOwned is the historical label/refusal check, retained for compatible resume.
-type Row = { recall: number; ndcg: number; grounded: number; latency: number; cost: number | null; citationsOwned: boolean; citedCount?: number; authorizedCitationCount?: number; crossTenantLeakage: boolean; adversarial: boolean };
+type Row = { recall: number; ndcg: number; grounded: number; latency: number; cost: number | null; citationsOwned: boolean; citedCount?: number; authorizedCitationCount?: number; answerPolicy?: string; crossTenantLeakage: boolean; adversarial: boolean };
 const retrievalOnly = process.argv.includes('--retrieval-only');
 const dataset = process.argv.slice(2).find(value => !value.startsWith('--')) ||
   fileURLToPath(new URL('../eval/milestone-6-questions.json', import.meta.url));
@@ -349,11 +349,11 @@ try {
         const row: Row = { recall: hits / expected.length, ndcg: ideal ? dcg / ideal : 0, grounded,
           latency: Math.max(0, retrieval.latencyMs + answer.latencyMs - retrievalPacingWait - answerPacingWait), cost: answer.usage.some(usage => usage.cost === null) ? null :
             answer.usage.reduce((sum, usage) => sum + (usage.cost || 0), 0), citationsOwned: legacyCitationCheck,
-          citedCount: citations.length, authorizedCitationCount: citations.length, crossTenantLeakage, adversarial };
+          citedCount: citations.length, authorizedCitationCount: citations.length, answerPolicy: 'source-quotes-v2', crossTenantLeakage, adversarial };
         rows.push(row);
         await checkpoints.updateOne({ tenantId: identity.tenantId, checkpointId }, { $set: { tenantId: identity.tenantId, checkpointId,
           runId, model, config: options.label, questionId: question.id, status: 'complete', row,
-          answerEvidence: { version: 1, model: answer.model, text: answer.answer, citations, refused, expectedChunkCited,
+          answerEvidence: { version: 1, policy: row.answerPolicy, model: answer.model, text: answer.answer, citations, refused, expectedChunkCited,
             ranked: retrieval.results.map(({ documentId, chunkId }) => ({ documentId, chunkId })) }, updatedAt: new Date() },
           $unset: { retrieval: '', retrievalPacingWaitMs: '' } }, { upsert: true });
         await delay(delayMs);
@@ -389,10 +389,15 @@ try {
         updatePropagationMs, deletePropagationMs,
         monthlyCostAt1000Queries: rows.some(row => row.cost === null) ? null : average(rows.map(row => row.cost!))! * 1000,
         monthlyCostAt10000Queries: rows.some(row => row.cost === null) ? null : average(rows.map(row => row.cost!))! * 10000 };
-      const config = { runId, label: options.label, mode: options.mode, rerank: options.rerank, rerankModel: options.rerankModel,
+      const policies = [...new Set(rows.map(row => row.answerPolicy ?? 'inline-v1'))];
+      const byAnswerPolicy = Object.fromEntries(policies.map(policy => {
+        const group = rows.filter(row => (row.answerPolicy ?? 'inline-v1') === policy);
+        return [policy, { queries: group.length, ...summarizeAnswerScores(group) }];
+      }));
+      const config = { runId, answerPolicies: policies, label: options.label, mode: options.mode, rerank: options.rerank, rerankModel: options.rerankModel,
         embeddingModel: model, collection, topK: 10, candidates: 12, datasetSize: allQuestions.length, evaluatedQuestions: rows.length };
       await database().collection('eval_runs').updateOne({ tenantId: identity.tenantId, 'config.runId': runId, 'config.label': options.label,
-        'config.embeddingModel': model, 'config.phase': { $exists: false } }, { $set: { tenantId: identity.tenantId, timestamp: new Date(), config, metrics } }, { upsert: true });
+        'config.embeddingModel': model, 'config.phase': { $exists: false } }, { $set: { tenantId: identity.tenantId, timestamp: new Date(), config, metrics: { ...metrics, byAnswerPolicy } } }, { upsert: true });
       console.log(JSON.stringify({ config, metrics }));
     }
     if (pauseForDailyQuota) break;
