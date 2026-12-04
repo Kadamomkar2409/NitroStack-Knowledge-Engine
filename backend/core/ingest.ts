@@ -39,6 +39,10 @@ function htmlToContent(html: string) {
   body.find('h1,h2,h3,h4,h5,h6').each((_, node) => {
     $(node).before('\n' + '#'.repeat(Number(node.tagName[1])) + ' ').after('\n');
   });
+  body.find('tr').each((_, row) => {
+    $(row).children('th,td').slice(1).before(' | ');
+    $(row).after('\n');
+  });
   body.find('p,li,pre,br,blockquote,table,section,div').each((_, node) => { $(node).after('\n'); });
   return { title, text: body.text().replace(/\n{3,}/g, '\n\n') };
 }

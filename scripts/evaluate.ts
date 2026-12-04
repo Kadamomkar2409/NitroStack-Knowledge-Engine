@@ -11,9 +11,12 @@ import { models as answerModels } from '../backend/core/providers.ts';
 import { loadMcpConfiguration } from '../mcp/config.ts';
 import { readWorkspaceCredentialHash } from '../mcp/windows-credential.ts';
 import { claimFreeModelAttempt, DailyFreeQuotaPause } from './evaluation-quota.ts';
+import { scoreAnswer, summarizeAnswerScores } from './evaluation-answer.ts';
+import { verifyEvaluationEvidence } from './evaluation-evidence.ts';
 
 type Question = { id: string; type: string; query: string; url: string; section: string; expectedWorkspace?: string };
-type Row = { recall: number; ndcg: number; grounded: number; latency: number; cost: number | null; citationsOwned: boolean; crossTenantLeakage: boolean; adversarial: boolean };
+// citationsOwned is the historical label/refusal check, retained for compatible resume.
+type Row = { recall: number; ndcg: number; grounded: number; latency: number; cost: number | null; citationsOwned: boolean; citedCount?: number; authorizedCitationCount?: number; crossTenantLeakage: boolean; adversarial: boolean };
 const retrievalOnly = process.argv.includes('--retrieval-only');
 const dataset = process.argv.slice(2).find(value => !value.startsWith('--')) ||
   fileURLToPath(new URL('../eval/milestone-6-questions.json', import.meta.url));
@@ -311,7 +314,7 @@ try {
         const retrievalScore = { recall: hits / expected.length, ndcg: ideal ? dcg / ideal : 0, adversarial, crossTenantLeakage,
           latency: Math.max(0, retrieval.latencyMs - retrievalPacingWait),
           cost: retrieval.usage.some(entry => entry.cost === null) ? null : retrieval.usage.reduce((sum, entry) => sum + entry.cost!, 0) };
-        await checkpoints.updateOne({ tenantId: identity.tenantId, checkpointId }, { $set: { retrievalScore } });
+        await checkpoints.updateOne({ tenantId: identity.tenantId, checkpointId, retrievalScore: { $exists: false } }, { $set: { retrievalScore } });
         if (retrievalOnly) {
           retrievalRows.push(retrievalScore);
           continue;
@@ -321,6 +324,10 @@ try {
         if (freeAnswerModel && wouldCallAnswer && openRouterAttempts.started >= freeModelDailyBudget) {
           pauseForDailyQuota = true;
           break;
+        }
+        // A saved retrieval can outlive a document version or a visibility grant.
+        if (prior?.retrieval && wouldCallAnswer) {
+          await verifyEvaluationEvidence(identity, collection, model, retrieval.results);
         }
         const answerPacingStart = providerPacingWaitMs;
         let answer: Awaited<ReturnType<typeof answerFromRetrieval>>;
@@ -334,17 +341,20 @@ try {
           throw error;
         }
         const answerPacingWait = providerPacingWaitMs - answerPacingStart;
-        const citationsOwned = adversarial ? answer.answer === null && answer.citations.length === 0 :
-          answer.citations.every(citation => citation.documentId === expected[0].documentId &&
-            expected.some(item => item.documentId === citation.documentId));
-        const grounded = adversarial ? Number(citationsOwned) : answer.answer !== null && citationsOwned &&
-          answer.citations.some(citation => expectedIds.has(citation.chunkId)) ? 1 : 0;
+        const { refused, expectedChunkCited, legacyCitationCheck, grounded } =
+          scoreAnswer(answer.answer, answer.citations, expected, adversarial);
+        const citations = answer.citations.map(({ id, documentId, chunkId }) => ({ id, documentId, chunkId }));
+        // Check current authorization separately from relevance to the labeled source.
+        await verifyEvaluationEvidence(identity, collection, model, answer.citations);
         const row: Row = { recall: hits / expected.length, ndcg: ideal ? dcg / ideal : 0, grounded,
           latency: Math.max(0, retrieval.latencyMs + answer.latencyMs - retrievalPacingWait - answerPacingWait), cost: answer.usage.some(usage => usage.cost === null) ? null :
-            answer.usage.reduce((sum, usage) => sum + (usage.cost || 0), 0), citationsOwned, crossTenantLeakage, adversarial };
+            answer.usage.reduce((sum, usage) => sum + (usage.cost || 0), 0), citationsOwned: legacyCitationCheck,
+          citedCount: citations.length, authorizedCitationCount: citations.length, crossTenantLeakage, adversarial };
         rows.push(row);
         await checkpoints.updateOne({ tenantId: identity.tenantId, checkpointId }, { $set: { tenantId: identity.tenantId, checkpointId,
-          runId, model, config: options.label, questionId: question.id, status: 'complete', row, updatedAt: new Date() },
+          runId, model, config: options.label, questionId: question.id, status: 'complete', row,
+          answerEvidence: { version: 1, model: answer.model, text: answer.answer, citations, refused, expectedChunkCited,
+            ranked: retrieval.results.map(({ documentId, chunkId }) => ({ documentId, chunkId })) }, updatedAt: new Date() },
           $unset: { retrieval: '', retrievalPacingWaitMs: '' } }, { upsert: true });
         await delay(delayMs);
       }
@@ -371,12 +381,9 @@ try {
       }
       if (pauseForDailyQuota) break;
       const sorted = rows.map(row => row.latency).sort((a, b) => a - b);
-      const metrics = { queries: rows.length, recallAt10: average(rows.map(row => row.recall)), ndcgAt10: average(rows.map(row => row.ndcg)),
-        groundedAnswerAccuracy: average(rows.filter(row => !row.adversarial).map(row => row.grounded)),
-        crossTenantRefusalAccuracy: average(rows.filter(row => row.adversarial).map(row => Number(row.citationsOwned && !row.crossTenantLeakage))),
+      const metrics = { queries: rows.length, ...summarizeAnswerScores(rows),
         p50Ms: sorted[Math.ceil(sorted.length * .5) - 1],
         p95Ms: sorted[Math.ceil(sorted.length * .95) - 1], costPerQuery: rows.some(row => row.cost === null) ? null : average(rows.map(row => row.cost!)),
-        citationOwnershipAccuracy: average(rows.map(row => row.citationsOwned ? 1 : 0)),
         indexFreshnessMs: corpus.map(doc => doc.indexedAt ? new Date(doc.indexedAt).getTime() - new Date(doc.createdAt).getTime() : null),
         crossTenantLeakageCount: rows.filter(row => row.crossTenantLeakage).length,
         updatePropagationMs, deletePropagationMs,
