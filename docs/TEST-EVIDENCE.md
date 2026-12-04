@@ -2,6 +2,18 @@
 
 Audit date: 2026-12-02. No production deployment settings or Atlas production records were changed. Live integration fixtures were run under unique test tenant IDs and deleted only after successful verification.
 
+## Standalone Vercel backend verification, December 4, 2026
+
+Verified commit `f0210f4` in the isolated Milestone 8 worktree. The local build used Node 24.22.3 and Vercel CLI 50.44.0. The native 68.2.0 builder had previously stopped while creating a Windows cache symlink (EPERM). No locally built Windows output was uploaded.
+
+| Check | Measured result |
+| --- | --- |
+| Root and backend TypeScript, configured frontend lint, unit tests | Both type checks and lint passed. All 11 tests passed. |
+| `vercel build --standalone` and `node scripts/verify-vercel-backend.mjs` | Preview-target Build Output API v3, exactly one function at `api/dispatch.func`, `nodejs24.x`, 120-second maximum. The emitted JavaScript handler loaded successfully. |
+| Static output | The only entry was `.gitkeep`. The earlier local build had included backend TypeScript and the lockfile. The corrected build contains neither and has no Next.js assets. |
+| Routing and authentication | The generated rewrites resolved session, nested evaluation and usage paths. Against the local packaged handler, anonymous session returned structured 401. With existing approved Atlas read access, session returned 200 for the expected tenant, evaluation returned 200 with an array, and an invalid usage period returned structured 400. Authenticated responses carried `Cache-Control: no-store`. |
+| Hosted status | Read-only Vercel metadata confirmed the corrected project defaults. The production alias still serves `281f264`. All five required names are set in Production and missing from general Preview. Hosted verification of the candidate remains pending. |
+
 ## Local code checks
 
 ### Isolated Milestone 8 release review
