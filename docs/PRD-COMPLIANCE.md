@@ -60,3 +60,5 @@ Audit date: 2026-12-02. The PRD and `AGENTS.md` remain the sources of truth. Sta
 3. Resolve the Zod 3 advisory through a compatible upstream NitroStack Core release; current stable/beta metadata still require Zod 3. Do not force a major override.
 4. Verify NitroCloud MCP deployment and record the actual walkthrough after deployed workflows pass.
 5. Exercise remaining real upload formats and deployed frontend workflows only after their source files and free platform headroom are verified.
+
+Retrieval verification for run `ca5f4ad2677245b6abb2ee8e` passed on 2026-12-04T13:46:59.223Z. All 1,200 question scores and twelve stored retrieval aggregates passed the run verifier, including zero cross-tenant leakage flags. FR-25 retrieval comparison is verified. The grounded-answer phase has a separate gate. [Comparison](MILESTONE-6-RETRIEVAL.md)
