@@ -61,3 +61,18 @@ The final implementation sends source titles and up to ten passages within the p
 **Independent evidence:** Five Windows CurrentUser DPAPI-encrypted files are under `%LOCALAPPDATA%\NitroStack\Milestone6Review`, with review prefix `af086177-04f3-44d4-ade4-912f80518bda`. The first four contain the provider's raw answer, model inputs, delivered answer and citation evidence. The final case-11 file records the no-inference refusal and inputs. An authorized reviewer on this Windows account can use `ProtectedData.Unprotect` with scope `CurrentUser` and read the resulting UTF-8 JSON in memory. Keep plaintext out of logs, source control and shared artifacts.
 
 Keep the benchmark paused until default-versus-example and organization-versus-application claims pass a further bounded review. Evaluate revised labels separately from the frozen retrieval matrix. Future answer rows record the policy version so results from the old and new implementations can be audited separately.
+
+## Reviewed-claims-v3 follow-up
+
+The initial model reviewer approved the example-port inference and an off-topic guard claim. A second model decision alone was insufficient. The final policy requires quoted language establishing a default together with the asserted numeric value. For explicit organization-level questions, an excerpt or its immediate section must establish organization scope. For a mixed-scope claim, only independently scoped excerpts can proceed as extractive candidates. A separate semantic review may drop candidates and cannot introduce text or references. Unsupported candidates earn no citation. These conservative English-language checks can increase abstention. Non-empty drafts eligible for review can use two provider requests per answer, plus retries; the benchmark preflights the free allowance accordingly.
+
+| Cached authorized Hybrid case | Final delivered result |
+|---|---|
+| exact-21 | Abstained with zero citations. The retrieved configuration example did not establish a default. The correctness of the number in a different source does not establish support in this input. |
+| cross-tenant-03 | Returned the organization API key's NitroStudio sign-in purpose with one supporting citation. No framework guards or organization-wide JWT/OAuth policy were asserted. This is a narrow, supported answer. |
+| exact-03 | Returned two middleware claims with two supporting citations. |
+| cross-tenant-11 | Refused the missing guide before any provider request, with zero citations. |
+
+The final four outcomes passed the evidence-relative checks: two grounded answers, three supporting and authorized citations, and two appropriate abstentions. This sample does not measure corpus-wide accuracy. The default-port case still needs better retrieval of the labeled defaults table to give an affirmative answer.
+
+The resumed investigation used seven free OpenRouter requests across iterations and zero Voyage requests. The earlier interrupted reviewer trial used six free sends. The four-case final accounting uses the unchanged port, middleware and missing-source paths from encrypted batch `4ec38d0d-56a2-448b-9fab-109a75c2b79c` and the final organization case from `0d5cdc4a-1bee-4463-a56b-5b0e41f77b52`. The test `tests/m6-source-review.live.ts` decrypts these locally and replays them through the final gates. It also challenges the gates with the earlier bad responses. The reviewer uses the configured model in a separate request. Production behavior and cost for the full matrix have not been measured.

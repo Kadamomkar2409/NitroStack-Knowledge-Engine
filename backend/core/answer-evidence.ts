@@ -1,4 +1,5 @@
 export type AnswerPassage = { id: number; text: string; title: string; section: string };
+type Claim = { text: string; support: { id: number; quote: string }[] };
 
 // For explicit references such as "the Settings document", constrain evidence to
 // the named document. A matching term inside a different document is insufficient.
@@ -24,19 +25,57 @@ export function parseSupportedAnswer(raw: string | undefined, passages: AnswerPa
   try { parsed = JSON.parse(raw.trim().replace(/^\x60\x60\x60(?:json)?\s*([\s\S]*?)\s*\x60\x60\x60$/i, '$1')); }
   catch { return null; }
   if (!Array.isArray(parsed?.claims) || !parsed.claims.length) return null;
-  const paragraphs: string[] = [];
-  const cited = new Set<number>();
+  const claims: Claim[] = [];
   for (const claim of parsed.claims) {
     if (typeof claim?.text !== 'string' || !claim.text.trim() || /\[\d+\]/.test(claim.text) ||
         !Array.isArray(claim.support) || !claim.support.length) return null;
-    const ids = new Set<number>();
     for (const ref of claim.support) {
       const passage = passages.find(p => p.id === ref?.id);
       if (!passage || typeof ref.quote !== 'string' || !ref.quote.trim() || !passage.text.includes(ref.quote)) return null;
-      ids.add(passage.id);
-      cited.add(passage.id);
     }
-    paragraphs.push(claim.text.trim() + ' ' + [...ids].map(id => '[' + id + ']').join(' '));
+    claims.push({ text: claim.text.trim(), support: claim.support.map((s: Claim['support'][number]) => ({ id: s.id, quote: s.quote })) });
   }
-  return { text: paragraphs.join('\n\n'), ids: [...cited] };
+  return { ...renderClaims(claims), claims };
+}
+
+function renderClaims(claims: Claim[]) {
+  const ids = [...new Set(claims.flatMap(c => c.support.map(s => s.id)))];
+  const text = claims.map(c => c.text + ' ' + [...new Set(c.support.map(s => s.id))].map(id => '[' + id + ']').join(' ')).join('\n\n');
+  return { text, ids };
+}
+
+// A model verdict cannot supply a missing qualifier. Require a witness in the
+// quoted material before asking the reviewer to assess the rest of the claim.
+export function claimsWithEvidenceForScope(question: string, claims: Claim[], passages: AnswerPassage[]) {
+  const asksDefault = /\b(?:defaults?|out[- ]of[- ]the[- ]box|without (?:any )?configuration)\b/i;
+  const orgScope = /\b(?:organi[sz]ations?|org[- ](?:wide|level)|enterprise[- ]wide)\b/i;
+  return claims.flatMap(claim => {
+    if (asksDefault.test(question) || asksDefault.test(claim.text)) {
+      const values = claim.text.match(/\b\d+(?:\.\d+)*\b/g) ?? [];
+      // Check the same statement, rather than borrowing "default" from an
+      // unrelated paragraph in the passage or a different citation.
+      const explicit = claim.support.some(ref => ref.quote.split(/\n|[.!?]\s+/).some(statement =>
+        asksDefault.test(statement) && values.every(v => statement.match(/\b\d+(?:\.\d+)*\b/g)?.includes(v))));
+      if (!explicit) return [];
+    }
+    if (orgScope.test(question) || orgScope.test(claim.text)) {
+      const scoped = claim.support.filter(ref => orgScope.test(ref.quote) ||
+        orgScope.test(passages.find(p => p.id === ref.id)?.section.split(' / ').at(-1) ?? ''));
+      // Never carry a compound paraphrase across an unsupported scope. Offer
+      // only the independently scoped excerpts to the relevance reviewer.
+      if (scoped.length !== claim.support.length) return scoped.map(ref => ({
+        text: ref.quote.replace(/^#{1,6}\s+([^\n]+)\n+/, '$1: ').trim(), support: [ref],
+      }));
+    }
+    return [claim];
+  });
+}
+
+// The reviewer can omit claims, but cannot add, rewrite, or change their sources.
+export function reviewedAnswer(raw: string | undefined, claims: Claim[]) {
+  let decisions;
+  try { decisions = JSON.parse(raw ?? '').supported; } catch { return null; }
+  if (!Array.isArray(decisions) || decisions.length !== claims.length || decisions.some(x => typeof x !== 'boolean')) return null;
+  const accepted = claims.filter((_, i) => decisions[i]);
+  return accepted.length ? renderClaims(accepted) : null;
 }

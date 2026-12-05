@@ -173,6 +173,7 @@ async function retry<T>(fn: () => Promise<T>) {
   for (let attempt = 0; attempt < 5; attempt++) {
     try { return await fn(); }
     catch (error) {
+      if (error instanceof DailyFreeQuotaPause) throw error;
       if (error instanceof AppError && error.status === 429 && attempt < 4) { await delay(61_000); continue; }
       if (error instanceof Error && error.name === 'TimeoutError' && attempt < 2) { await delay(61_000); continue; }
       throw error;
@@ -321,7 +322,7 @@ try {
         }
         const threshold = Number(process.env.CONFIDENCE_THRESHOLD || 0.55);
         const wouldCallAnswer = retrieval.results.some(result => result.confidence !== null && result.confidence >= threshold);
-        if (freeAnswerModel && wouldCallAnswer && openRouterAttempts.started >= freeModelDailyBudget) {
+        if (freeAnswerModel && wouldCallAnswer && freeModelDailyBudget - openRouterAttempts.started < 2) {
           pauseForDailyQuota = true;
           break;
         }
@@ -349,7 +350,7 @@ try {
         const row: Row = { recall: hits / expected.length, ndcg: ideal ? dcg / ideal : 0, grounded,
           latency: Math.max(0, retrieval.latencyMs + answer.latencyMs - retrievalPacingWait - answerPacingWait), cost: answer.usage.some(usage => usage.cost === null) ? null :
             answer.usage.reduce((sum, usage) => sum + (usage.cost || 0), 0), citationsOwned: legacyCitationCheck,
-          citedCount: citations.length, authorizedCitationCount: citations.length, answerPolicy: 'source-quotes-v2', crossTenantLeakage, adversarial };
+          citedCount: citations.length, authorizedCitationCount: citations.length, answerPolicy: 'reviewed-claims-v3', crossTenantLeakage, adversarial };
         rows.push(row);
         await checkpoints.updateOne({ tenantId: identity.tenantId, checkpointId }, { $set: { tenantId: identity.tenantId, checkpointId,
           runId, model, config: options.label, questionId: question.id, status: 'complete', row,
