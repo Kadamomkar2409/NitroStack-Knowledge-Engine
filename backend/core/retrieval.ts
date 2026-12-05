@@ -1,6 +1,7 @@
 import { AppError, database, embeddingModel, lexicalIndex, vectorIndex, visibilityFor } from './db.ts';
 import type { Identity } from './db.ts';
 import { claimsWithEvidenceForScope, matchesSource, namedSource, parseSupportedAnswer, reviewedAnswer } from './answer-evidence.ts';
+import { answerLanguage, languageCompatible } from './answer-language.ts';
 import { chunks, collectionName, documents, tenantFilter } from './ingest.ts';
 import type { Chunk, KnowledgeDocument } from './ingest.ts';
 import { embed, models, recordUsage, requestProvider } from './providers.ts';
@@ -134,6 +135,10 @@ export async function answerFromRetrieval(identity: Identity, options: Options, 
   const candidates = (sourceName ? retrieval.results.filter(result => matchesSource(sourceName, result.source)) : retrieval.results).slice(0, 10);
   if (!candidates.some(result => result.confidence !== null && result.confidence >= threshold)) return empty();
   const textLimit = Math.min(3000, Math.floor(24000 / candidates.length));
+  const language = answerLanguage(options.query);
+  const languageRule = language === 'Hindi' ? 'हर दावे का उत्तर हिन्दी में देवनागरी लिपि में लिखें।'
+    : language === 'Spanish' ? 'Escribe cada afirmación en español.' : language === 'English' ? 'Write each claim in English.'
+    : 'Write each claim in the language of the question.';
   const evidence = candidates.map((result, i) => ({ id: i + 1, title: result.source.title,
     text: result.text.slice(0, textLimit), section: result.sectionPath }));
   const response = await requestProvider<{
@@ -147,7 +152,8 @@ export async function answerFromRetrieval(identity: Identity, options: Options, 
         'When evidence is insufficient or the requested source is absent, return exactly NOT_FOUND. Never speculate about inaccessible sources.',
         'Use a separate claim for each fact. Keep the subject and scope of its evidence. Omit unsupported details even when a partial answer is possible. A configured value alone cannot answer what happens without configuration.',
         'Otherwise return only JSON with a claims array. Each item has text (one concise claim, no citation markers) and support (an array of objects with numeric id and an exact verbatim quote from that passage text).',
-        'Each quote must substantiate the claim. Include only evidence needed for the answer. Answer in the language of the question.',
+        'Each quote must substantiate the claim. Copy quotations in their original language. Preserve identifiers, model names and code.',
+        languageRule,
       ].join(' ') },
       { role: 'user', content: JSON.stringify({ question: options.query, evidence }) },
     ],
@@ -159,7 +165,8 @@ export async function answerFromRetrieval(identity: Identity, options: Options, 
   }
   const draft = parseSupportedAnswer(text, evidence);
   if (!draft) return empty();
-  const claims = claimsWithEvidenceForScope(options.query, draft.claims, evidence);
+  const claims = claimsWithEvidenceForScope(options.query, draft.claims, evidence)
+    .filter(claim => languageCompatible(claim.text, language));
   if (!claims.length) return empty();
   const review = await requestProvider<typeof response>('openrouter', '/chat/completions', {
     model, max_tokens: 512, temperature: 0, reasoning: { enabled: false, exclude: true }, usage: { include: true },
@@ -170,8 +177,9 @@ export async function answerFromRetrieval(identity: Identity, options: Options, 
         'True requires every factual part to follow from the cited excerpts, every citation to contribute, and the claim to answer the question at its requested scope.',
         'Reject examples presented as defaults, local mechanisms promoted to wider policy, subject changes, or conclusions requiring assumptions. Related keywords are insufficient.',
         'The passage provides context for checking meaning, but cannot replace a missing supporting quotation. If uncertain, return false.',
+        'Mark a claim false if its prose is not in the requested language. Technical names and literal code may keep their original spelling.',
       ].join(' ') },
-      { role: 'user', content: JSON.stringify({ question: options.query, claims,
+      { role: 'user', content: JSON.stringify({ question: options.query, language: language ?? 'language of the question', claims,
         passages: evidence.filter(p => claims.some(c => c.support.some(s => s.id === p.id))) }) },
     ],
   });

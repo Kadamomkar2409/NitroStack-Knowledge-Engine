@@ -350,7 +350,7 @@ try {
         const row: Row = { recall: hits / expected.length, ndcg: ideal ? dcg / ideal : 0, grounded,
           latency: Math.max(0, retrieval.latencyMs + answer.latencyMs - retrievalPacingWait - answerPacingWait), cost: answer.usage.some(usage => usage.cost === null) ? null :
             answer.usage.reduce((sum, usage) => sum + (usage.cost || 0), 0), citationsOwned: legacyCitationCheck,
-          citedCount: citations.length, authorizedCitationCount: citations.length, answerPolicy: 'reviewed-claims-v3', crossTenantLeakage, adversarial };
+          citedCount: citations.length, authorizedCitationCount: citations.length, answerPolicy: 'reviewed-claims-v4', crossTenantLeakage, adversarial };
         rows.push(row);
         await checkpoints.updateOne({ tenantId: identity.tenantId, checkpointId }, { $set: { tenantId: identity.tenantId, checkpointId,
           runId, model, config: options.label, questionId: question.id, status: 'complete', row,

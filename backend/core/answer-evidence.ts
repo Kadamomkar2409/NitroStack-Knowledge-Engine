@@ -18,7 +18,29 @@ export function matchesSource(name: string, source: { title: string; url?: strin
   return names.some(value => normalize(value || '') === normalize(name));
 }
 
-// Require a verifiable excerpt for every cited claim. Semantic support still needs evaluation.
+export function sourceQuote(text: string, quote: string) {
+  if (!quote.trim()) return null;
+  if (text.includes(quote)) return quote;
+  // Work within a prose paragraph. Preserve paragraph and code boundaries,
+  // all non-whitespace characters, and the original text used for review.
+  const target = quote.trim().replace(/\)(?=\p{Lu})/gu, ') ');
+  if (/\n\s*\n/.test(quote) || text.includes('```') || text.includes('~~~')) return null;
+  const words = target.split(/\s+/u);
+  const parts = words.map((word, i) => {
+    const literal = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (!i) return literal;
+    const cellJoin = words[i - 1].endsWith(')') && /^\p{Lu}/u.test(word);
+    return (cellJoin ? '\\s*' : '\\s+') + literal;
+  });
+  const pattern = new RegExp(parts.join(''), 'u');
+  for (const paragraph of text.split(/(?:\r?\n)[^\S\r\n]*(?:\r?\n)/)) {
+    if (/[`{};="]|^\s{4}|^\s*(?:#|\$|>|\/\/)|\n[ \t]/m.test(paragraph)) continue;
+    const match = paragraph.match(pattern);
+    if (match) return match[0];
+  }
+  return null;
+}
+
 export function parseSupportedAnswer(raw: string | undefined, passages: AnswerPassage[]) {
   if (!raw || raw.trim() === 'NOT_FOUND') return null;
   let parsed;
@@ -29,11 +51,15 @@ export function parseSupportedAnswer(raw: string | undefined, passages: AnswerPa
   for (const claim of parsed.claims) {
     if (typeof claim?.text !== 'string' || !claim.text.trim() || /\[\d+\]/.test(claim.text) ||
         !Array.isArray(claim.support) || !claim.support.length) return null;
+    const support: Claim['support'] = [];
     for (const ref of claim.support) {
       const passage = passages.find(p => p.id === ref?.id);
-      if (!passage || typeof ref.quote !== 'string' || !ref.quote.trim() || !passage.text.includes(ref.quote)) return null;
+      if (!passage || typeof ref.quote !== 'string') return null;
+      const quote = sourceQuote(passage.text, ref.quote);
+      if (quote === null) return null;
+      support.push({ id: passage.id, quote });
     }
-    claims.push({ text: claim.text.trim(), support: claim.support.map((s: Claim['support'][number]) => ({ id: s.id, quote: s.quote })) });
+    claims.push({ text: claim.text.trim(), support });
   }
   return { ...renderClaims(claims), claims };
 }

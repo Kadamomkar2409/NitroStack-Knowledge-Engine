@@ -11,13 +11,16 @@ import { verifyEvaluationEvidence } from './evaluation-evidence.ts';
 
 const baseline = 'ca5f4ad2677245b6abb2ee8e';
 const collection = 'm6-' + baseline;
-const policy = 'reviewed-claims-v3';
+const policy = 'reviewed-claims-v4';
 const runId = baseline + '-' + policy;
 const mode = process.argv[2];
 assert.ok(mode === '--validate' || mode === '--continue', 'Choose --validate or --continue.');
 const model = process.env.LLM_MODEL;
 assert.ok(model && model.endsWith(':free'), 'A configured free answer model is required.');
-execFileSync('git', ['diff', '--quiet', '3e09f4b', '--', 'backend/core', 'eval/milestone-6-questions.json', 'scripts/evaluation-evidence.ts']);
+const inputs = ['backend/core', 'eval/milestone-6-questions.json', 'scripts/evaluation-evidence.ts', 'scripts/evaluate-reviewed-answers.ts'];
+assert.equal(execFileSync('git', ['status', '--porcelain', '--', ...inputs], { encoding: 'utf8' }).trim(), '', 'Commit validation inputs before execution.');
+const inputTree = execFileSync('git', ['ls-tree', 'HEAD', '--', ...inputs], { encoding: 'utf8' });
+const sourceRevision = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
 const labels: { id: string; query: string; expectedWorkspace?: string }[] = JSON.parse(await readFile(
   new URL('../eval/milestone-6-questions.json', import.meta.url), 'utf8'));
 const models = ['voyage-4-lite', 'voyage-4', 'voyage-4-large'];
@@ -43,10 +46,10 @@ try {
   const manifest = { ...scope, checkpointId: runId + ':manifest' };
   await locks.insertOne({ ...scope, _id: lockId, checkpointId: lockId, owner, startedAt: new Date() });
   locked = true;
-  await rows.updateOne(manifest, { $setOnInsert: { model, policy, threshold, baseline, sourceRevision: '3e09f4b',
+  await rows.updateOne(manifest, { $setOnInsert: { model, policy, threshold, baseline, sourceRevision, inputTree,
     validation, createdAt: new Date() } }, { upsert: true });
   const run = await rows.findOne(manifest);
-  assert.ok(run && run.model === model && run.threshold === threshold && run.policy === policy);
+  assert.ok(run && run.model === model && run.threshold === threshold && run.policy === policy && run.inputTree === inputTree);
   assert.deepEqual(run.validation, validation);
   if (run.validationStatus === 'failed') throw new AppError(409, 'validation_failed', 'Version held after independent validation.');
   if (mode === '--continue' && run.validationStatus !== 'passed') {
