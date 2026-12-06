@@ -4,6 +4,8 @@ type Claim = { text: string; support: { id: number; quote: string }[] };
 // For explicit references such as "the Settings document", constrain evidence to
 // the named document. A matching term inside a different document is insufficient.
 export function namedSource(query: string) {
+  const topic = query.match(/^(?:Which|What)\s+([\p{Lu}][\p{L}\p{N}-]*(?:\s+[\p{Lu}][\p{L}\p{N}-]*){0,3})\s+(?:topic|section|page)\b/u);
+  if (topic) return topic[1];
   const match = query.match(/\bthe\s+(?:"([^"]+)"|“([^”]+)”|([\p{L}\p{N}-]+(?:\s+[\p{L}\p{N}-]+){0,3}))\s+(?:document|guide|manual|page)\b/iu);
   const name = match && (match[1] ?? match[2] ?? match[3]).trim();
   return name && !/^(?:current|same|linked|provided|retrieved|original|first|last|previous|other|relevant|attached|referenced|source)$/i.test(name)
@@ -46,9 +48,10 @@ export function parseSupportedAnswer(raw: string | undefined, passages: AnswerPa
   let parsed;
   try { parsed = JSON.parse(raw.trim().replace(/^\x60\x60\x60(?:json)?\s*([\s\S]*?)\s*\x60\x60\x60$/i, '$1')); }
   catch { return null; }
-  if (!Array.isArray(parsed?.claims) || !parsed.claims.length) return null;
+  const items = Array.isArray(parsed) ? parsed : parsed?.claims;
+  if (!Array.isArray(items) || !items.length) return null;
   const claims: Claim[] = [];
-  for (const claim of parsed.claims) {
+  for (const claim of items) {
     if (typeof claim?.text !== 'string' || !claim.text.trim() || /\[\d+\]/.test(claim.text) ||
         !Array.isArray(claim.support) || !claim.support.length) return null;
     const support: Claim['support'] = [];

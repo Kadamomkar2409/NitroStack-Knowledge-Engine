@@ -1,7 +1,25 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { answerLanguage, languageCompatible } from '../backend/core/answer-language.ts';
-import { sourceQuote } from '../backend/core/answer-evidence.ts';
+import { namedSource, parseSupportedAnswer, sourceQuote } from '../backend/core/answer-evidence.ts';
+
+test('both claim envelopes require every reference to resolve to its quoted passage', () => {
+  const text = 'API keys\nSign NitroStudio in to your organization.';
+  const passages = [{ id: 2, text, title: 'Studio', section: 'Access' }];
+  const claim = { text: 'Sign NitroStudio in to your organization.', support: [{ id: 2, quote: text }] };
+  for (const wrap of [(items: unknown[]) => items, (items: unknown[]) => ({ claims: items })]) {
+    const parse = (items: unknown[]) => parseSupportedAnswer(JSON.stringify(wrap(items)), passages);
+    assert.deepEqual(parse([claim])?.claims, [claim]);
+    for (const invalid of [null, [], { ...claim, support: [] },
+      { ...claim, support: [{ id: 1, quote: text }] }, { ...claim, support: [{ id: 2, quote: 'unseen' }] }]) {
+      assert.equal(parse([claim, invalid]), null);
+    }
+    assert.equal(parse([]), null);
+  }
+  assert.equal(parseSupportedAnswer(JSON.stringify(claim), passages), null);
+  assert.equal(namedSource('Which Studio Guide section covers access?'), 'Studio Guide');
+  assert.equal(namedSource('Which section covers access?'), null);
+});
 
 test('prose whitespace can vary, but review receives the original excerpt', () => {
   const line = 'API keys\nSign NitroStudio in to your organization.';
