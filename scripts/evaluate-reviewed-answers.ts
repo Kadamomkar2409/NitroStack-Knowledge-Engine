@@ -15,7 +15,11 @@ const policy = 'reviewed-claims-v4.1';
 const predecessor = baseline + '-reviewed-claims-v4';
 const runId = baseline + '-' + policy;
 const mode = process.argv[2];
-assert.ok(mode === '--validate' || mode === '--continue', 'Choose --validate or --continue.');
+const selectedRun = mode === '--selected';
+const target = { embeddingModel: 'voyage-4-lite', config: 'Hybrid + rerank-3-lite' };
+assert.ok(mode === '--validate' || mode === '--continue' || selectedRun);
+assert.deepEqual(process.argv.slice(3), selectedRun ? [target.embeddingModel, target.config] : [],
+  'Supply the approved embedding model and configuration exactly.');
 const model = process.env.LLM_MODEL;
 assert.ok(model && model.endsWith(':free'), 'A configured free answer model is required.');
 const inputs = ['backend/core', 'eval/milestone-6-questions.json', 'scripts/evaluation-evidence.ts', 'scripts/evaluate-reviewed-answers.ts'];
@@ -47,11 +51,23 @@ try {
   const manifest = { ...scope, checkpointId: runId + ':manifest' };
   await locks.insertOne({ ...scope, _id: lockId, checkpointId: lockId, owner, startedAt: new Date() });
   locked = true;
-  await rows.updateOne(manifest, { $setOnInsert: { model, policy, threshold, baseline, sourceRevision, inputTree,
-    validation, createdAt: new Date() } }, { upsert: true });
   const run = await rows.findOne(manifest);
-  assert.ok(run && run.model === model && run.threshold === threshold && run.policy === policy && run.inputTree === inputTree);
+  assert.ok(run && run.model === model && run.threshold === threshold && run.policy === policy);
+  assert.equal(run.sourceRevision, execFileSync('git', ['rev-parse', '2694ee9'], {encoding:'utf8'}).trim());
+  assert.equal(run.inputTree, execFileSync('git', ['ls-tree', run.sourceRevision, '--', ...inputs], {encoding:'utf8'}));
+  execFileSync('git', ['diff', '--exit-code', run.sourceRevision, 'HEAD', '--', ...inputs.slice(0,-1)]);
   assert.deepEqual(run.validation, validation);
+  if (selectedRun) {
+    assert.equal(run.validationStatus, 'passed');
+    assert.equal(labels.length, 100);
+    assert.equal(new Set(labels.map(q => q.id)).size, labels.length);
+    if (run.selectedRun) {
+      assert.deepEqual(run.selectedRun.target, target);
+      assert.equal(run.selectedRun.inputTree, inputTree);
+    } else {
+      await rows.updateOne(manifest, { $set: { selectedRun: { target, sourceRevision, inputTree, startedAt: new Date() } } });
+    }
+  }
   if (run.validationStatus === 'failed') throw new AppError(409, 'validation_failed', 'Version held after independent validation.');
   if (mode === '--continue' && (run.validationStatus !== 'passed' || run.fullRunApproved !== true)) {
     throw new AppError(409, 'validation_pending', 'Independent validation and explicit full-run approval are required.');
@@ -90,6 +106,7 @@ try {
   };
   let stop = 'cached evidence exhausted';
   outer: for (const [mi, embeddingModel] of models.entries()) for (const [ci, config] of configs.entries()) {
+    if (selectedRun && (embeddingModel !== target.embeddingModel || config !== target.config)) continue;
     const selected = mode === '--validate' ? labels.filter(q => q.id === validation[mi * configs.length + ci]) : labels;
     for (const q of selected) {
       const checkpointId = [runId, embeddingModel, config, q.id].join(':');
@@ -117,7 +134,11 @@ try {
         draft: outputs[0], previous: prior.answer && typeof outputs[1] === 'string'
           ? { verdict: outputs[1], answer: prior.answer } : undefined,
       } : undefined;
-      if (possible && budget - attempts < (saved ? 1 : 2)) { stop = 'free quota pause'; break outer; }
+      if (possible && budget - attempts < (saved ? 1 : 2)) {
+        stop = 'free quota pause';
+        if (selectedRun) continue; // Complete any remaining zero-inference cases.
+        break outer;
+      }
       responses = [];
       const priorCalls = attempts, priorWait = waitMs, priorUsage = data.usage.length, start = performance.now();
       const answer = await answerFromRetrieval(identity, searchInput({ query: q.query, collection, topK: 10 }), data, model, saved);
@@ -138,8 +159,11 @@ try {
     }
   }
   if (mode === '--validate' && stop !== 'free quota pause') stop = 'awaiting independent validation';
-  await rows.updateOne(manifest, { $set: { lastStop: stop, lastChecked: new Date() } });
-  console.log(JSON.stringify({ runId, stop, attempts, completed: await rows.countDocuments({ ...scope, questionId: { $exists: true } }) }));
+  const completed = await rows.countDocuments({ ...scope, ...(selectedRun ? target : {}), questionId: { $exists: true } });
+  if (selectedRun && completed === labels.length) stop = 'awaiting independent grading';
+  const prefix = selectedRun ? 'selectedRun.' : '';
+  await rows.updateOne(manifest, { $set: { [prefix+'lastStop']: stop, [prefix+'lastChecked']: new Date(), [prefix+'completed']: completed } });
+  console.log(JSON.stringify({ runId, stop, attempts, completed }));
 } catch (error) {
   if (error instanceof AppError && error.code === 'free_quota_pause') console.log('Paused at provider limit. Completed rows are saved.');
   else { console.error('Stopped:', error instanceof AppError ? error.code : error instanceof Error ? error.name : 'error'); process.exitCode = 1; }
