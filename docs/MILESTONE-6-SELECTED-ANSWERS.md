@@ -36,3 +36,9 @@ node --env-file-if-exists=.env.local --import tsx scripts/evaluate-reviewed-answ
 ```
 
 The command checks free quota, acquires the versioned worker lock, verifies source compatibility and skips completed selected rows. The remaining 56 cases require an estimated 56–112 free calls before retries, spanning two to three 50-request windows. After all 100 are checkpointed, complete independent adjudication of remaining answers, calculate final metrics including multilingual accuracy and report latency with cache and pacing treatment explicit. Current case order overrepresents exact questions and refusals.
+
+## December 7 checkpoint
+
+The same selector resumed with 44 completed questions and 50 free requests available. It saved 25 new rows, ending at `semantic-25` at 12:55:58 UTC. Atlas contains 69 distinct selected question IDs, including all 44 previous IDs. Of the 25 new cases, 24 produced answers and `semantic-16` abstained. Across all 69 checkpoints, 48 delivered answers and all 93 returned citations passed the authorization check. Independent grading of the complete cohort remains pending.
+
+The worker made 49 free requests at $0, exited successfully at its two-request reservation boundary, and released the run lock. The 31 remaining questions are 20 paraphrases, 10 multilingual questions and one adversarial question. Resume with the same command after the next daily reset. The baseline still has 1,200 retrieval measurements and 94 historical answer checkpoints.
