@@ -151,9 +151,18 @@ Historical aliases: [frontend](https://nitrostack-knowledge-engine.vercel.app) a
 
 ## 12. Git and repository continuity
 
-[Existing GitHub repository](https://github.com/Kadamomkar2409/NitroStack-Knowledge-Engine). Original worktree: `E:\Nitrostack\Task fourth` on `main`. Before this documentation commit its tip was `f8de27f`, 13 commits ahead of the observed remote main at `281f264`. Isolated worktree: `E:\Nitrostack\milestone-8-isolated` at `2dd0eac`. Its five branch-only commits are `761b25e`, `8701f1f`, `e9b1717`, `f0210f4` and `2dd0eac`. They are locally saved, independently of main. A fresh GitHub clone may lack this branch and the untracked December 7 audit; retain the original machine/worktrees.
+**The next agent should work from the GitHub branch `handover`.** From a fresh clone, run `git switch handover` and confirm `git status -sb` shows `handover...origin/handover`. The original Windows checkout now uses this branch. The separate Milestone 8 worktree is preserved.
 
-Before this handover, `docs/HANDOVER.md` and `docs/PROJECT-AUDIT-2026-12-07.md` were untracked. This documentation commit includes the master handover only. The audit is a separately saved local file. Use `git log --all --graph --decorate --oneline` and `git worktree list` to locate history. Relevant M6 milestones are `41d703e` (retrieval verification), `2694ee9` (v4.1), `b5d3da5` (selector), `97abba6` (44-case grading), `e68a3da` (69) and `f8de27f` (94).
+| GitHub ref | Contents at transfer |
+|---|---|
+| [handover](https://github.com/Kadamomkar2409/NitroStack-Knowledge-Engine/tree/handover) | Continuation branch with the M6 history, master handover at `cbaf369` and December 7 audit at `9b22056`. |
+| [main](https://github.com/Kadamomkar2409/NitroStack-Knowledge-Engine/tree/main) | Eventual integration destination at `281f264`. Integration requires separate approval. |
+| [milestone-8-isolated](https://github.com/Kadamomkar2409/NitroStack-Knowledge-Engine/tree/milestone-8-isolated) | Release candidate at `2dd0eac`, including `761b25e`, `8701f1f`, `e9b1717` and `f0210f4`. |
+| [handover-2026-12-08](https://github.com/Kadamomkar2409/NitroStack-Knowledge-Engine/tree/handover-2026-12-08) (tag) | Original handover snapshot at `cbaf369`. The subsequent audit and transfer update are on the handover branch. |
+
+No local-only project source, documentation or branch commits remain. Credentials must be provisioned separately. Local environment files, logs, dependencies and generated build output are intentionally ignored. Benchmark records remain in the authorized Atlas workspace.
+
+Use `git log --all --graph --decorate --oneline` and `git worktree list` to inspect history. Relevant M6 milestones are `41d703e` (retrieval verification), `2694ee9` (v4.1), `b5d3da5` (selector), `97abba6` (44-case grading), `e68a3da` (69) and `f8de27f` (94).
 
 ## 13. Rules for the next agent
 
@@ -182,6 +191,6 @@ Every first-party Markdown file in the audited worktree is listed below. Status 
 | [docs/MILESTONE-6-V3-ANSWER-RUN.md](MILESTONE-6-V3-ANSWER-RUN.md) | Frozen v3 validation results; its executable instructions now target different code. | Outdated |
 | [docs/MILESTONE-6-V4-ANSWER-VALIDATION.md](MILESTONE-6-V4-ANSWER-VALIDATION.md) | v4.1 validation, real replay and request estimates; its proposed run was subsequently approved. | Outdated |
 | [docs/PRD-COMPLIANCE.md](PRD-COMPLIANCE.md) | Requirement traceability; several M6 milestone and completion entries predate the stored comparison. | Outdated |
-| [docs/PROJECT-AUDIT-2026-12-07.md](PROJECT-AUDIT-2026-12-07.md) | December 7 audit and detailed M7/M8 plan, saved locally; its dated 69/100 snapshot is historical. | Up to date |
+| [docs/PROJECT-AUDIT-2026-12-07.md](PROJECT-AUDIT-2026-12-07.md) | December 7 audit and detailed M7/M8 plan, committed on handover; its dated 69/100 snapshot is historical. | Up to date |
 | [docs/RELEASE-READINESS.md](RELEASE-READINESS.md) | Deployment gates and walkthrough; main predates the separate M8 standalone candidate evidence. | Outdated |
 | [docs/TEST-EVIDENCE.md](TEST-EVIDENCE.md) | Historical test and integration records; use the selected-run report and isolated branch for later checks. | Outdated |
