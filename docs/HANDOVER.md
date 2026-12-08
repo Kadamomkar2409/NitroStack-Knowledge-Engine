@@ -1,0 +1,187 @@
+﻿# NitroStack Knowledge Engine — master handover
+
+Updated December 8, 2026 by Codex. **Start at [IN PROGRESS](#7-in-progress).** The last verified run has **94/100 selected answers checkpointed** and six questions left. A separate set of 94 historical answer checkpoints is preserved. Combining those scores would invalidate the comparison.
+
+## 1. Project overview
+
+A tenant-scoped retrieval and cited-answer service for real NitroStack documentation. A Next.js workspace and seven MCP tools call the same TypeScript core. The [original PRD](../PRD%20NitroStack%20Knowledge%20Engine.md) defines acceptance and the [project rules](../AGENTS.md) govern execution. Milestones 1–5 passed their functional gates on real services. M6 retrieval is complete; M6 selected answer generation, independent grading and acceptance are open. M7 has a plan. M8 has isolated release preparation.
+
+Done for the project means eight accepted milestones, measured retrieval and answer quality, zero cross-tenant exposure in tests, verified deployed frontend/API/MCP health, maintained setup and architecture docs, and a recording of the real system answering with citations. Numerical quality, cost and latency targets still need mentor agreement.
+
+## 2. Tech stack
+
+| Layer | Implementation |
+|---|---|
+| Runtime and tooling | TypeScript, npm lockfiles, Node 24; Windows verification used 24.22.3 per `.node-version`. The patched resolver matters for Atlas SRV lookups. |
+| UI and API | React/Next.js; Node Fetch API handlers and MongoDB Node driver. Root and standalone backend have separate package manifests. |
+| Retrieval and answers | Atlas Search and Vector Search, externally generated Voyage embeddings, optional Voyage reranker, OpenRouter generation and semantic claim review. |
+| MCP | NitroStack Core and MCP SDK; authenticated HTTP and Windows vault-backed STDIO for NitroStudio. |
+| Hosting | Vercel frontend and backend projects; NitroCloud is the intended MCP host. Evaluation and bulk crawling run separately. |
+
+## 3. Folder structure
+
+| Path | Responsibility |
+|---|---|
+| `app/`, `app/api/[...route]/route.ts`, `next.config.ts` | Five workspace views, Next API adapter and optional same-origin proxy. |
+| `backend/api/dispatch.ts`, `backend/core/`, `backend/vercel.json` | Standalone API adapter, shared services and backend packaging. |
+| `mcp/`, `tsconfig.mcp.json` | MCP tools, server and launchers; compilation emits `dist/mcp/`. |
+| `scripts/`, `eval/milestone-6-questions.json` | Setup, crawl, retrieval verification, historical and selected evaluation workers, and frozen question labels. |
+| `tests/`, `docs/` | Pure logic tests, real-service regressions, run evidence and operating procedures. |
+| Root PRD, project-plan workbook, `package.json`, `vercel.json` | Original specification and planning material, executable commands and frontend deployment configuration. |
+
+## 4. How to run locally
+
+Use the original checkout for this benchmark, with its approved Atlas identity and Windows vault. For a new development checkout, install from the lockfile, then provision developer-specific configuration through the secure channel. The full-service setup and crawl **write** to Atlas and can consume provider quota; reserve them for a newly approved workspace. The existing benchmark already has its tenant, indexes, corpus and labels.
+
+```powershell
+node --version
+npm ci
+npm test
+npm run check
+npm run lint
+npm run build
+```
+
+Start the web app with `npm run dev:web`. In a second terminal start MCP HTTP with `npm run dev -- --port 3001`. For a built checkout use `npm run start:web` for Next and `npm start -- --port 3001` for MCP. An explicit second port avoids the production defaults colliding. For STDIO, build with `npm run build:mcp`, configure NitroStudio to launch Node on `dist/mcp/stdio.js` with the repo as working directory, and provision the documented Windows Generic Credential securely. For **new, approved** development data, `npm run setup` creates indexes and an admin workspace key; `npm run crawl` ingests the real docs. See [setup and STDIO details](../README.md) and [adoption notes](ARCHITECTURE-AND-ADOPTION.md).
+
+**Environment variable names.** Actual values belong in approved local secret files, platform secret stores or the vault. Never open, print, copy or commit the secret files. [.env.example](../.env.example) is the names-only template.
+
+| Purpose | Names |
+|---|---|
+| Atlas and providers | `MONGODB_URI`, `MONGODB_DB`, `VOYAGE_API_KEY`, `VOYAGE_API_BASE`, `OPENROUTER_API_KEY`, `LLM_MODEL`, `LLM_MODELS` |
+| Retrieval and ingestion | `EMBEDDING_MODEL`, `RERANK_MODEL`, `DEFAULT_TOP_K`, `RERANK_CANDIDATES`, `CONFIDENCE_THRESHOLD`, `CHUNK_SIZE`, `CHUNK_OVERLAP`, `REDACT_PATTERNS` |
+| Routing, MCP and crawl | `BACKEND_URL`, `MCP_PORT`, `MCP_SERVER_PORT`, `PORT`, `NODE_ENV`, `NITROSTACK_TENANT_API_KEY`, `CRAWL_LIMIT`, `CRAWL_DELAY_MS`; isolated release branch adds `MCP_HOST`. |
+| Historical jobs and tests | `EVAL_RUN_ID`, `EVAL_COLLECTION`, `EVAL_CONFIG`, `EVAL_CREDENTIAL_TARGET`, `EVAL_FOREIGN_TENANT_ID`, `EVAL_DELAY_MS`, `EVAL_EMBEDDING_MODELS`, `EVAL_TOKENIZER_PYTHON`, `MCP_SECURITY_PORT`. Use the explicit selector in §7 for the current job. |
+
+## 5. Architecture, schema and decisions
+
+**Request flow.** Browser → same-origin REST → Next adapter or configured backend proxy → shared HTTP handler → authenticated identity. MCP HTTP/STDIO → authenticated tool → same shared core. Ingestion parses/redacts real content, chunks by heading/page, embeds in batches, stages versioned chunks and publishes the active document version. Search embeds the question, prefilters Atlas by tenant/role and metadata, fuses lexical and vector ranks for hybrid mode, rechecks visible active documents, and optionally reranks. Answers use bounded authorized passages, language and scope checks, source-verified quotations and semantic review. Weak or unsupported evidence yields abstention. [Diagram and design](ARCHITECTURE-AND-ADOPTION.md)
+
+| Atlas collection | Principal fields and ownership |
+|---|---|
+| `tenants` | `tenantId`, unique SHA-256 `apiKeyHash`, roles, creation time. Server resolves identity from the hash. |
+| `documents` | Stable source-derived ID, tenant, collection, source, type, embedding model, active version, visibility, checksum, chunk count, status and timestamps. |
+| `chunks` | Version/ordinal ID, document, tenant, collection, visibility, version, section/page, text, title, embedding model, vector and timestamps. Status and full source metadata come from the owning document. |
+| `usage` | Tenant, operation, provider, model, returned token count, reported or estimated cost, timestamp. Missing usage can be null. |
+| `eval_questions` | Tenant/run/model/question ID, question type, expected tenant and verified document/chunk/source references. |
+| `eval_checkpoints` | Run-scoped retrieval measurements and cached evidence, historical or selected answers, citations, manifest, review decisions and worker locks. Selected rows link to the source retrieval checkpoint. |
+| `eval_runs` | Timestamped tenant-scoped configuration summaries and metrics used by the evaluation dashboard. Final selected answer aggregate is pending. |
+
+The setup script defines a 1,024-dimensional cosine vector index and a lexical index on chunks, with tenant, collection, visibility, version, source type and embedding model filters. Reuse the existing indexes. Project rules record all three Atlas M0 search/vector slots occupied, including the sample database.
+
+**Decisions to carry forward.**
+
+- The approved M6 design compares **12 retrieval configurations** across 100 questions; the selected answer evaluation uses **one** configuration across the same 100. The PRD calls for a retrieval comparison. Running the answer model 1,200 times would spend quota without being required for that comparison. Keep policy versions and scoring denominators distinct.
+- Freeze reviewed-claims-v4.1. Accept both validated JSON envelopes; tolerate harmless prose whitespace while checking the original quotation. Keep code, attribution, default/example distinctions, language and tenant checks strict. Independently grade released claims; an automated approval or authorized citation alone does not establish support.
+- Use cached retrieval only after current tenant, visibility, version and text checks. The selected worker pins code and labels, counts dispatches including retries, reserves room for generation and review, and pauses on quota. Provider metadata can lag dispatches. On December 8 the dispatch budget had one left when the provider displayed five.
+- The PRD names a .com corpus and describes automated embeddings; the code allowlists the .ai docs origin and uses external Voyage vectors. Obtain mentor acceptance or schedule explicit work for these differences. Never change the running corpus to reconcile wording.
+- Owner-reported Preview setup progressed beyond the old release checklist: isolated database `nitrostack_knowledge_preview`, tenant `nitrostack-preview`, read-only role, and Preview entries for `MONGODB_URI`, `MONGODB_DB`, `LLM_MODEL`. The temporary provisioner and local vault entry were reported deleted. Reverify authentication and environment scope before relying on them. Initial session and evaluation-list reads need no provider inference.
+- Keep M8 in the existing isolated worktree. The eventual destination is this repository’s main branch after M6 verification and separate integration approval. Preserve the worktree until the owner confirms deletion after integration. Publication of handover documentation is a separate decision from merging, changing live settings, or promoting a deployment.
+
+## 6. DONE
+
+| Delivered feature | Exact implementation files and how it works | Evidence |
+|---|---|---|
+| M1 Atlas foundation, auth, provisioning | `scripts/setup.ts`, `backend/core/db.ts` create/check indexes, generate a random workspace key and store its hash, resolve tenant roles and enforce admin mutations. | [PRD compliance](PRD-COMPLIANCE.md) |
+| M2 real ingestion, lifecycle and indexing | `scripts/crawl.ts`, `backend/core/ingest.ts`, `backend/core/chunk.ts`, `backend/core/providers.ts` restrict URLs, parse Markdown/HTML/PDF/TXT, redact, preserve heading/page, checksum, stage replacements, delete and check both indexes. | [Live evidence](TEST-EVIDENCE.md) |
+| M3 retrieval | `backend/core/retrieval.ts`, `backend/core/providers.ts` implement ANN/ENN, reciprocal-rank fusion, prefilters, active-version checks, optional Voyage rerankers and source lookup. | [12-way comparison](MILESTONE-6-RETRIEVAL.md) |
+| M4 authenticated MCP and shared REST | `mcp/index.ts`, `mcp/server.ts`, `mcp/stdio.ts`, `mcp/config.ts`, `mcp/windows-credential.ts`, `mcp/tools.ts`, `mcp/answer-input.ts` bind HTTP sessions to key hashes, revalidate STDIO credentials and validate tool inputs. `backend/core/http.ts`, `backend/api/dispatch.ts`, `app/api/[...route]/route.ts` expose the same services with structured errors. Tools: search_knowledge, answer_question, get_source, list_collections, ingest_document, delete_document, get_usage. | [MCP/REST evidence](TEST-EVIDENCE.md) |
+| M5 cited answers and subsequent remediation | `backend/core/retrieval.ts`, `backend/core/answer-evidence.ts`, `backend/core/answer-language.ts` constrain named sources, validate quotes and scope, check question language, review supported claims and map citations to authorized chunks. | [Source adjudication](MILESTONE-6-SOURCE-REVIEW.md), [v4.1 validation](MILESTONE-6-V4-ANSWER-VALIDATION.md) |
+| UI, usage and read views | `app/page.tsx`, `app/evaluation-table.tsx`, `app/layout.tsx`, `app/globals.css`, `next.config.ts` serve Chat, Search, Collections, Evaluation and Usage. `backend/core/providers.ts` records metering; `backend/core/retrieval.ts` aggregates by tenant. Read paths have live evidence. Full browser write coverage is pending. | [Test evidence](TEST-EVIDENCE.md) |
+| M6 retrieval benchmark and selected answer runner | `eval/milestone-6-questions.json`, `scripts/prepare-evaluation.ts`, `scripts/evaluate.ts`, `scripts/resume-retrieval.ts`, `scripts/count-rerank-tokens.py`, `scripts/verify-retrieval.ts`, `scripts/evaluate-report.ts` implement isolated labels, pacing, checkpoints and verification. `scripts/evaluate-reviewed-answers.ts` and `scripts/evaluation-evidence.ts` select the approved configuration, reauthorize evidence and skip completed rows. | [Retrieval](MILESTONE-6-RETRIEVAL.md), [selected answers](MILESTONE-6-SELECTED-ANSWERS.md) |
+| Isolated M8 packaging work | Branch-only changes to `backend/package.json`, `backend/package-lock.json`, `backend/tsconfig.json`, `backend/vercel.json`, `backend/public/.gitkeep`, `backend/core/http.ts`, `next.config.ts`, `vercel.json`, `mcp/server.ts`. `scripts/verify-vercel-backend.mjs` and `tests/deployment.test.ts` check standalone dispatch, routing and private static output. | Read `git show 2dd0eac:docs/TEST-EVIDENCE.md` for the actual build result. |
+
+## 7. IN PROGRESS
+
+**M6 selected answers only.** Baseline run `ca5f4ad2677245b6abb2ee8e`: 1,200 retrieval measurements, 12 reports and 94 historical answers. Selected answer run `ca5f4ad2677245b6abb2ee8e-reviewed-claims-v4.1`: **94 distinct cases, 71 delivered answers, 132/132 returned citations authorized**. The December 8 worker exited successfully and released its lock after 48 free calls costing $0. Last checkpoint: `multilingual-05`. Remaining: `multilingual-06` through `multilingual-10`, and `cross-tenant-09`. The original 69 selected rows were digest-verified after the resume. These are dated observations, not a live quota reading.
+
+**Next exact step after the next verified daily reset:** use the original Windows worktree, the pinned Node runtime, and the existing run-owned vault identity. Check for a matching active worker/Atlas lock and verify the selected count. If another worker is progressing, leave it running. When unowned, run:
+
+```powershell
+node --env-file-if-exists=.env.local --import tsx scripts/evaluate-reviewed-answers.ts --selected voyage-4-lite "Hybrid + rerank-3-lite"
+```
+
+The runner reads OpenRouter key metadata before inference, requires the configured free model and a numeric free allowance, acquires the run lock, checks pinned inputs and skips completed rows. Allow up to 12 free requests before retries for the six remaining questions. A quota pause is expected behavior. Use the selected procedure above; legacy `--full-approved`, preparation, retrieval resumes and cleanup scripts serve other purposes. If an abandoned lock exists, inspect its owner/process and prior exit before considering recovery.
+
+After 100/100, independently review each question against delivered claims, its actual quoted passages, authorized citation IDs and language. For adversarial labels distinguish unavailable named sources from questions answerable within the caller’s corpus. Preserve the decisions already recorded for the first 44. Publish a versioned tenant-scoped aggregate and report from stored data. Show coverage and grounding denominators, required refusals, authorization, multilingual results, p50/p95, cost and cache treatment. Keep raw evidence in the authorized evaluation workspace. [December 8 checkpoint and grading rules](MILESTONE-6-SELECTED-ANSWERS.md)
+
+## 8. TODO, in priority order
+
+1. **Finish M6** using §7, confirm 100 distinct selected cases and an empty worker lock, agree numerical targets with the mentor, then grade and publish the final results. The selected retrieval baseline is Recall@10 0.9500, nDCG@10 0.9127 and p95 about 1,204 ms. These are retrieval metrics.
+2. **M7, after approval:** make ingestion and deletion recoverable across interruption/concurrency. Exercise URL and all four upload formats from browser to indexed retrieval with real isolated admin/reader workspaces. Verify idempotency, role changes, cleanup and stale-version removal.
+3. **M7 accounting and UI:** reconcile provider responses, REST, MCP and UI per tenant. Preserve unknown costs; separate measured and estimated amounts. Add rate-limit/latency/index-status observability and publish the final answer aggregate to the dashboard. Test delayed responses during workspace switches.
+4. **M8 security and integration:** recheck compatible upstream Zod remediation. Integrate verified main and isolated work only with permission; run backend, browser, MCP HTTP/STDIO and NitroStudio regressions against the resulting revision. Preserve benchmark evidence and local branches.
+5. **M8 hosted acceptance:** verify isolated Preview identity and standalone artifact; test the five frontend workflows, NitroCloud MCP and dependency health with authorized credentials and provider headroom. Stage, verify, and obtain separate cutover approval. Record the actual deployment URLs/revisions and walkthrough. [Detailed audit plan](PROJECT-AUDIT-2026-12-07.md)
+
+## 9. Known issues and evidence limits
+
+| Severity | Issue and location | Action |
+|---|---|---|
+| High | Recorded root audit found two high findings from one Zod advisory via NitroStack Core. Standalone backend audit was clean at that time. | Check current upstream compatibility and repeat schema/transport regressions. Avoid a forced major override. |
+| High | Production backend last observed serving root Next.js output at `281f264`. Corrected project defaults and locally verified isolated package do not change the old alias. | Inspect the immutable candidate’s function/resources before cutover (§11). |
+| High | `backend/core/http.ts` awaits ingestion inside the request; `ingest.ts` removes the document before chunk cleanup. An interruption can leave staged/orphaned chunks. | Durable job state, resumable cleanup and real failure-path tests. |
+| High for acceptance | First 44 selected cases: 21/24 delivered fully grounded; 44/48 citations fully supported, 48/48 authorized, 18/18 required refusals. Subsequent cohort still needs final grading. Dashboard reads `eval_runs`; selected runner persists checkpoints. | Finish independent adjudication and publish a compatible aggregate. |
+| Medium | `app/page.tsx` collection requests can finish after a session switch and suppress an error as empty. This is a static finding, with no reproduced disclosure. | Cancel obsolete requests and show explicit error states. |
+| Medium | Health probes can use Voyage without ordinary usage recording; UI totals can hide partially missing costs. Source reads cap a document at 50 passages while ingestion allows 800. Crawl lacks removed-page reconciliation. | Meter diagnostics, distinguish unknown amounts, paginate sources, reconcile only after complete crawls. |
+| Medium | Baseline README/compliance/resume and deployment snapshots lag later evidence; root lint excludes backend, MCP and scripts. | Use this index, widen lint coverage, and refresh acceptance docs after final verification. |
+
+## 10. Testing
+
+Run from the root with Node 24.22.3. The December 7 audit verified all 11 pure tests and TypeScript. Earlier builds/lint and live checks are dated in [test evidence](TEST-EVIDENCE.md). Live suites may create/delete their own test records, write usage and consume quota. Check authorization, credentials, ownership and free allowance before running them; keep the benchmark namespace out of new tests.
+
+| Feature | Command or procedure | Expected evidence |
+|---|---|---|
+| Chunking, filters, claim envelopes, quotes, language, retry budget | `npm test`; `npm run check`; `npm run lint`; `npm run build` | Unit tests pass, types pass, frontend lint and MCP/Next compilation succeed. |
+| Frontend/API read parity | `npm run test:frontend:readonly:live` | Authenticated reads, real evaluation rows and agreement between Next and standalone handlers. |
+| HTTP MCP auth/session | Start built MCP on port 3001, then `npm run test:mcp:auth -- 3001` | Valid sessions discover seven tools; malformed, missing and conflicting credentials denied. |
+| STDIO/NitroStudio | `npm run build:mcp`, `npm run test:mcp:stdio:live`, then connect the same built launcher in NitroStudio | Initialization, tools/resources, scoped reads and clean shutdown. Historical desktop cited answer worked with blank optional fields. |
+| Tenant isolation, lifecycle and retrieval | `npm run test:mcp:live`; `node tests/mcp-retrieval.live.ts` with the built STDIO server and vault | No foreign sources/citations, reader mutations denied, real ANN/ENN/hybrid/rerank results. One prior lifecycle sample measured 7.538 s to index an update, 29 ms stale-version disappearance, 4.120 s post-delete disappearance. |
+| Failure, redaction and answers | `npm run test:ingest:failure:live`, `npm run test:redaction:live`, `npm run test:answers:live` | Failed ingest remains retryable, redaction precedes embedding, grounded citations and appropriate abstention. |
+| Browser uploads and deployed workflows | With an approved writable test workspace, upload a real PDF, Markdown, HTML and TXT; poll status, search, open citations, replace/re-ingest and delete. Repeat reads as another tenant. | Parser/read evidence exists. Full deployed browser-to-index acceptance and provider 429 recovery remain open. |
+| M6 / release artifact | Resume M6 only through §7. In the isolated release tree use its documented local Vercel build and `node scripts/verify-vercel-backend.mjs`. | No duplicate completed IDs; final policy-specific grades. Standalone output has one dispatch function, empty public payload except marker, no private source or Next assets. |
+
+## 11. Deployment
+
+Historical aliases: [frontend](https://nitrostack-knowledge-engine.vercel.app) and [backend](https://nitrostack-knowledge-backend.vercel.app). The frontend used a Next.js deployment; the backend alias last inspected also ran Next.js from the root. Both returned authenticated reads, which do not by themselves prove a standalone backend. NitroCloud MCP deployment and the recorded walkthrough remain unverified.
+
+1. Read the isolated branch runbook with `git show 2dd0eac:docs/RELEASE-READINESS.md`. Verify the existing Vercel project, team, branch and commit. Backend settings last verified: root `backend`, Other preset, Node 24.x, command overrides disabled. The frontend uses a separate root build and HTTPS backend rewrite.
+2. For an approved **Preview**, use a source build on Vercel to resolve Linux dependencies. Against the immutable Preview URL check a single Node dispatch function, absence of Next assets and private source/lockfiles, anonymous session 401, authorized Preview tenant/session and evaluation list 200, and invalid usage period 400. Do not use provider health as a read-only availability probe.
+3. After separate staging approval, build the same SHA without assigning the production domain. Record the existing deployment for rollback. Verify staged resources and authorized reads; promote only on cutover approval. The isolated branch includes main-push suppression in both Vercel manifests. Main and Preview branches can have different deployment triggers.
+4. Verify the hosted MCP revision over HTTPS, authenticated initialize, tool discovery and scoped reads. Capture the real walkthrough only after hosted tests pass. Keep keys and browser developer tools off camera.
+
+## 12. Git and repository continuity
+
+[Existing GitHub repository](https://github.com/Kadamomkar2409/NitroStack-Knowledge-Engine). Original worktree: `E:\Nitrostack\Task fourth` on `main`. Before this documentation commit its tip was `f8de27f`, 13 commits ahead of the observed remote main at `281f264`. Isolated worktree: `E:\Nitrostack\milestone-8-isolated` at `2dd0eac`. Its five branch-only commits are `761b25e`, `8701f1f`, `e9b1717`, `f0210f4` and `2dd0eac`. They are locally saved, independently of main. A fresh GitHub clone may lack this branch and the untracked December 7 audit; retain the original machine/worktrees.
+
+Before this handover, `docs/HANDOVER.md` and `docs/PROJECT-AUDIT-2026-12-07.md` were untracked. This documentation commit includes the master handover only. The audit is a separately saved local file. Use `git log --all --graph --decorate --oneline` and `git worktree list` to locate history. Relevant M6 milestones are `41d703e` (retrieval verification), `2694ee9` (v4.1), `b5d3da5` (selector), `97abba6` (44-case grading), `e68a3da` (69) and `f8de27f` (94).
+
+## 13. Rules for the next agent
+
+Read [AGENTS.md](../AGENTS.md) before touching code. Work one milestone at a time. Use real services and real documents for integration; pure logic tests may use small fixtures. Read current official provider documentation before using provider APIs. Space Voyage requests at least 22 seconds apart and respect token limits and backoff. Verify metadata before free OpenRouter inference; obtain approval for paid usage. Preserve tenant isolation, historical checkpoints and frozen benchmark inputs. Review any schema, production, deployment, integration or push action with the owner. Update DONE, IN PROGRESS and TODO after each work session.
+
+## 14. Resume prompt
+
+> Read docs/HANDOVER.md, AGENTS.md and docs/MILESTONE-6-SELECTED-ANSWERS.md. Check the actual selected count and lock in the isolated evaluation workspace, then verify the free quota. If the six outstanding questions remain and it is safe to resume, use the exact selector in §7 once. Preserve the original retrieval and historical answer rows. Independently grade the final cohort. Report evidence, failures and remaining gates. Keep Milestones 7 and 8 pending their approvals.
+
+## Documentation Index
+
+Every first-party Markdown file in the audited worktree is listed below. Status describes fitness for its stated purpose as of December 8. Dated evidence can remain valid when its resume guidance has been superseded. No whole file was identified as a duplicate. Generated outputs and installed third-party package documentation are outside the project index.
+
+| Path | Purpose | Status |
+|---|---|---|
+| [AGENTS.md](../AGENTS.md) | Project execution, secret handling, quota and milestone rules. | Up to date |
+| [PRD NitroStack Knowledge Engine.md](../PRD%20NitroStack%20Knowledge%20Engine.md) | Original v1.1 requirements and acceptance criteria; implementation differences are listed in §5. | Up to date |
+| [README.md](../README.md) | Setup, API, MCP and usage overview; its benchmark command and deployment conclusions predate later verification. | Outdated |
+| [docs/HANDOVER.md](HANDOVER.md) | Master continuity document and current resume procedure. | Up to date |
+| [docs/ARCHITECTURE-AND-ADOPTION.md](ARCHITECTURE-AND-ADOPTION.md) | Shared-core architecture and company adoption guide; closing benchmark/release status is stale. | Outdated |
+| [docs/MILESTONE-6-EVALUATION.md](MILESTONE-6-EVALUATION.md) | Historical retrieval completion and legacy answer-failure analysis; valid for that cohort. | Up to date |
+| [docs/MILESTONE-6-RESUME.md](MILESTONE-6-RESUME.md) | Historical retrieval recovery and full-evaluator procedure; superseded for selected answers. | Outdated |
+| [docs/MILESTONE-6-RETRIEVAL.md](MILESTONE-6-RETRIEVAL.md) | Verified 12-configuration retrieval results and cost/latency comparison. | Up to date |
+| [docs/MILESTONE-6-SELECTED-ANSWERS.md](MILESTONE-6-SELECTED-ANSWERS.md) | Selected-run timeline and resume command; read through the December 8 entry. | Up to date |
+| [docs/MILESTONE-6-SOURCE-REVIEW.md](MILESTONE-6-SOURCE-REVIEW.md) | Evidence and refusal adjudications used to correct legacy scoring and source handling. | Up to date |
+| [docs/MILESTONE-6-V3-ANSWER-RUN.md](MILESTONE-6-V3-ANSWER-RUN.md) | Frozen v3 validation results; its executable instructions now target different code. | Outdated |
+| [docs/MILESTONE-6-V4-ANSWER-VALIDATION.md](MILESTONE-6-V4-ANSWER-VALIDATION.md) | v4.1 validation, real replay and request estimates; its proposed run was subsequently approved. | Outdated |
+| [docs/PRD-COMPLIANCE.md](PRD-COMPLIANCE.md) | Requirement traceability; several M6 milestone and completion entries predate the stored comparison. | Outdated |
+| [docs/PROJECT-AUDIT-2026-12-07.md](PROJECT-AUDIT-2026-12-07.md) | December 7 audit and detailed M7/M8 plan, saved locally; its dated 69/100 snapshot is historical. | Up to date |
+| [docs/RELEASE-READINESS.md](RELEASE-READINESS.md) | Deployment gates and walkthrough; main predates the separate M8 standalone candidate evidence. | Outdated |
+| [docs/TEST-EVIDENCE.md](TEST-EVIDENCE.md) | Historical test and integration records; use the selected-run report and isolated branch for later checks. | Outdated |
