@@ -42,3 +42,11 @@ The command checks free quota, acquires the versioned worker lock, verifies sour
 The same selector resumed with 44 completed questions and 50 free requests available. It saved 25 new rows, ending at `semantic-25` at 12:55:58 UTC. Atlas contains 69 distinct selected question IDs, including all 44 previous IDs. Of the 25 new cases, 24 produced answers and `semantic-16` abstained. Across all 69 checkpoints, 48 delivered answers and all 93 returned citations passed the authorization check. Independent grading of the complete cohort remains pending.
 
 The worker made 49 free requests at $0, exited successfully at its two-request reservation boundary, and released the run lock. The 31 remaining questions are 20 paraphrases, 10 multilingual questions and one adversarial question. Resume with the same command after the next daily reset. The baseline still has 1,200 retrieval measurements and 94 historical answer checkpoints.
+
+## December 8 checkpoint
+
+The daily counter showed 49 of 50 free requests available at resume. The same selector advanced from 69 to 94 distinct checkpoints. A digest of the original 69 selected rows matched before and after execution. The 1,200 baseline retrieval scores, 12 retrieval reports and 94 historical answers were also reconfirmed.
+
+Of the 25 new cases, 23 returned cited answers. The two abstentions were `paraphrase-02` and `paraphrase-18`. The worker made 48 free requests at $0 and exited successfully with the lock released. Its one remaining budgeted request was below the two-request reservation for another case. Across the selected cohort, 71 answers were delivered and all 132 returned citations passed the authorization check. Independent quality grading remains pending.
+
+Six questions remain after `multilingual-05`: `multilingual-06` through `multilingual-10` and `cross-tenant-09`. Resume the same selector after the next verified free-quota reset.
