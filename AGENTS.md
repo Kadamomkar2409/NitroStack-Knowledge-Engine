@@ -1,3 +1,5 @@
+Read docs/HANDOVER.md first before starting any work.
+
 # Rules for this project
 
 - Source of truth: "PRD NitroStack Knowledge Engine.md". Work one milestone at a
