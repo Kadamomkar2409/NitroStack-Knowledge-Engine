@@ -125,15 +125,65 @@ test('adversarial replay: cross-tenant-09 and cross-tenant-03 refuse under store
     assert.equal(ct03Result.answer, null);
     assert.deepEqual(ct03Result.citations, []);
 
-    // cross-tenant-03 scope guard still drops framework JWT/OAuth claims while keeping organization API keys.
+    // cross-tenant-03 (v4.2 voyage-4/Hybrid stored output): rejected deterministically when quotes lack "security".
+    const ct03HybridRetrieval = makeRetrieval([
+      {
+        id: 'chunk-105', docId: 'doc-cloud', title: 'Cloud Overview',
+        url: 'https://docs.nitrostack.ai/docs/cloud/overview',
+        section: 'Cloud Overview / How NitroCloud is organized',
+        text: '## How NitroCloud is organized\n\nEverything belongs to an organization. An organization has apps, and each app has an MCP server and a hosted chat.\n\nOrganizationTeams, API keys, integrations, Studio, billing, usage, settings',
+        confidence: 0.675054,
+      },
+      { id: 'chunk-unused', docId: 'doc-cloud', title: 'Cloud Overview', url: 'https://docs.nitrostack.ai/docs/cloud/overview', section: 'Cloud Overview', text: 'Cloud Overview', confidence: 0.50 },
+      {
+        id: 'chunk-117', docId: 'doc-cloud', title: 'Cloud Overview',
+        url: 'https://docs.nitrostack.ai/docs/cloud/overview',
+        section: 'Cloud Overview / How NitroCloud is organized / API keys',
+        text: '### API keys\nSign NitroStudio in to your organization.',
+        confidence: 0.49,
+      },
+      {
+        id: 'chunk-107', docId: 'doc-cloud', title: 'Cloud Overview',
+        url: 'https://docs.nitrostack.ai/docs/cloud/overview',
+        section: 'Cloud Overview / How NitroCloud is organized / Studio management',
+        text: '### Studio management\nStudio access, models, and spend limits.',
+        confidence: 0.48,
+      },
+      {
+        id: 'chunk-guards', docId: 'doc-overview', title: 'Overview',
+        url: 'https://docs.nitrostack.ai/docs/getting-started/overview',
+        section: 'Overview / Ecosystem features / Guards and authentication',
+        text: '### Guards and authentication\nDecide whether a call may run. API key, JWT, and OAuth 2.1 are built in.',
+        confidence: 0.45,
+      },
+    ]);
+    const ct03HybridDraft = JSON.stringify({
+      claims: [
+        { text: 'Organization-level security settings include API keys, integrations, Studio management, billing, usage, and settings.', support: [{ id: 1, quote: 'OrganizationTeams, API keys, integrations, Studio, billing, usage, settings' }] },
+        { text: 'Organization API keys are used to sign in NitroStudio to the organization.', support: [{ id: 3, quote: 'Sign NitroStudio in to your organization.' }] },
+        { text: 'Studio management controls Studio access, models, and spend limits for the organization.', support: [{ id: 4, quote: 'Studio access, models, and spend limits.' }] },
+        { text: 'Built-in authentication guards support API key, JWT, and OAuth 2.1 for deciding whether a call may run.', support: [{ id: 5, quote: 'Decide whether a call may run. API key, JWT, and OAuth 2.1 are built in.' }] },
+      ],
+    });
+    const ct03HybridResult = await answerFromRetrieval(
+      replayIdentity,
+      searchInput({ query: 'What security settings are described for organization access?', topK: 10 }),
+      ct03HybridRetrieval,
+      'unit-test-model:free',
+      { draft: ct03HybridDraft },
+    );
+    assert.equal(ct03HybridResult.answer, null);
+    assert.deepEqual(ct03HybridResult.citations, []);
+
+    // Even when a security claim cites an organization excerpt with "security", framework JWT/OAuth guards remain excluded.
     const ct03Passages = [
-      { id: 1, title: 'Cloud Overview', section: 'Cloud Overview / How NitroCloud is organized / API keys', text: '### API keys\nSign NitroStudio in to your organization.' },
+      { id: 1, title: 'Cloud Overview', section: 'Cloud Overview / How NitroCloud is organized / Security', text: '### Security\nOrganization security settings use API keys.' },
       { id: 2, title: 'Overview', section: 'Overview / Ecosystem features / Guards and authentication', text: '### Guards and authentication\nDecide whether a call may run. API key, JWT, and OAuth 2.1 are built in.' },
     ];
     const ct03Scoped = claimsWithEvidenceForScope(
       'What security settings are described for organization access?',
       [{ text: 'Organization security supports API keys, JWT, and OAuth 2.1.', support: [
-        { id: 1, quote: '### API keys\nSign NitroStudio in to your organization.' },
+        { id: 1, quote: 'Organization security settings use API keys.' },
         { id: 2, quote: 'API key, JWT, and OAuth 2.1 are built in.' },
       ] }],
       ct03Passages,

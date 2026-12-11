@@ -114,7 +114,10 @@ function isExplicitDefaultRef(quote: string, values: string[], passageText: stri
 // quoted material before asking the reviewer to assess the rest of the claim.
 export function claimsWithEvidenceForScope(question: string, claims: Claim[], passages: AnswerPassage[]) {
   const asksDefault = /\b(?:defaults?|out[- ]of[- ]the[- ]box|without (?:any )?configuration)\b/i;
-  const asksTokenAccess = /\b(?:api\s+(?:access\s+)?tokens?|access\s+tokens?|token\s+access)\b/i;
+  const qualifierChecks = [
+    { trigger: /\b(?:api\s+(?:access\s+)?tokens?|access\s+tokens?|token\s+access)\b/i, witness: /\btokens?\b/i },
+    { trigger: /\bsecurity\b/i, witness: /\bsecurity\b/i },
+  ];
   const securityTopic = /\b(?:settings?|tokens?|api[- ]keys?|jwt|oauth|guards?|access)\b/i;
   return claims.flatMap(claim => {
     let current = claim;
@@ -127,10 +130,12 @@ export function claimsWithEvidenceForScope(question: string, claims: Claim[], pa
       if (!explicit.length) return [];
       current = { ...current, support: explicit };
     }
-    if (asksTokenAccess.test(question) || asksTokenAccess.test(current.text)) {
-      const tokenRefs = current.support.filter(ref => /\btokens?\b/i.test(ref.quote));
-      if (!tokenRefs.length) return [];
-      current = { ...current, support: tokenRefs };
+    for (const { trigger, witness } of qualifierChecks) {
+      if (trigger.test(question) || trigger.test(current.text)) {
+        const matched = current.support.filter(ref => witness.test(ref.quote));
+        if (!matched.length) return [];
+        current = { ...current, support: matched };
+      }
     }
     if (hasOrgScope(question) || hasOrgScope(current.text)) {
       const strictSecurity = securityTopic.test(question) || securityTopic.test(current.text);
