@@ -11,7 +11,7 @@ import { verifyEvaluationEvidence } from './evaluation-evidence.ts';
 
 const baseline = 'ca5f4ad2677245b6abb2ee8e';
 const collection = 'm6-' + baseline;
-const policy = 'reviewed-claims-v4.2';
+const policy = 'reviewed-claims-v4.3';
 const runId = baseline + '-' + policy;
 const mode = process.argv[2];
 const selectedRun = mode === '--selected';
@@ -64,7 +64,7 @@ try {
   locked = true;
   const run = await rows.findOne(manifest);
   assert.ok(run && run.model === model && run.threshold === threshold && run.policy === policy);
-  assert.equal(run.sourceRevision, execFileSync('git', ['rev-parse', '6a2e12fad21526e6ebb3607966a069437d9b3493'], {encoding:'utf8'}).trim());
+  assert.equal(run.sourceRevision, execFileSync('git', ['rev-parse', 'ea73e04d4a2843b485d32fc01c523c55b63987c7'], {encoding:'utf8'}).trim());
   assert.equal(run.inputTree, execFileSync('git', ['ls-tree', run.sourceRevision, '--', ...inputs], {encoding:'utf8'}));
   execFileSync('git', ['diff', '--exit-code', run.sourceRevision, 'HEAD', '--', ...inputs.slice(0,-1)]);
   assert.deepEqual(run.validation, validation);
