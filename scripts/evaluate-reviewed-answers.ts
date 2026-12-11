@@ -11,8 +11,7 @@ import { verifyEvaluationEvidence } from './evaluation-evidence.ts';
 
 const baseline = 'ca5f4ad2677245b6abb2ee8e';
 const collection = 'm6-' + baseline;
-const policy = 'reviewed-claims-v4.1';
-const predecessor = baseline + '-reviewed-claims-v4';
+const policy = 'reviewed-claims-v4.2';
 const runId = baseline + '-' + policy;
 const mode = process.argv[2];
 const selectedRun = mode === '--selected';
@@ -53,7 +52,7 @@ try {
   locked = true;
   const run = await rows.findOne(manifest);
   assert.ok(run && run.model === model && run.threshold === threshold && run.policy === policy);
-  assert.equal(run.sourceRevision, execFileSync('git', ['rev-parse', '2694ee9'], {encoding:'utf8'}).trim());
+  assert.equal(run.sourceRevision, execFileSync('git', ['rev-parse', '6a2e12fad21526e6ebb3607966a069437d9b3493'], {encoding:'utf8'}).trim());
   assert.equal(run.inputTree, execFileSync('git', ['ls-tree', run.sourceRevision, '--', ...inputs], {encoding:'utf8'}));
   execFileSync('git', ['diff', '--exit-code', run.sourceRevision, 'HEAD', '--', ...inputs.slice(0,-1)]);
   assert.deepEqual(run.validation, validation);
@@ -72,16 +71,8 @@ try {
   if (mode === '--continue' && (run.validationStatus !== 'passed' || run.fullRunApproved !== true)) {
     throw new AppError(409, 'validation_pending', 'Independent validation and explicit full-run approval are required.');
   }
-  const priorManifest = mode === '--validate' && await rows.findOne({ tenantId: identity.tenantId,
-    runId: predecessor, checkpointId: predecessor + ':manifest' });
-  if (priorManifest) {
-    assert.equal(priorManifest.sourceRevision, 'c3d662935927e2597d4b581b4d56cd40f5afdef6');
-    assert.equal(priorManifest.model, model);
-    assert.equal(priorManifest.threshold, threshold);
-    assert.deepEqual(priorManifest.validation, validation);
-    execFileSync('git', ['diff', '--exit-code', priorManifest.sourceRevision, 'HEAD', '--',
-      'eval/milestone-6-questions.json', 'backend/core/answer-language.ts']);
-  }
+  // V4.2 updates generation and review prompts, so do not replay stale v4 drafts.
+  const saved = undefined;
   const key = await native('https://openrouter.ai/api/v1/key', { headers: { Authorization: 'Bearer ' + process.env.OPENROUTER_API_KEY },
     redirect: 'error', signal: AbortSignal.timeout(12000) });
   assert.ok(key.ok);
@@ -124,17 +115,7 @@ try {
       const possible = data.results.filter(p => !source || matchesSource(source, p.source)).slice(0,10)
         .some(p => p.confidence !== null && p.confidence >= threshold);
       const inputCheckpointId = [baseline,embeddingModel,config,q.id].join(':');
-      // V4.1 changed only the envelope parser and explicit named-topic filtering.
-      // Skip replay when any current passage would have been removed by the filter.
-      const prior = possible && priorManifest && (!source || data.results.every(p => matchesSource(source, p.source)))
-        ? await rows.findOne({ tenantId: identity.tenantId, runId: predecessor, inputCheckpointId, model,
-          questionId: q.id, embeddingModel, config, validationCase: true }) : null;
-      const outputs = prior?.providerOutputs;
-      const saved = prior && Array.isArray(outputs) && typeof outputs[0] === 'string' ? {
-        draft: outputs[0], previous: prior.answer && typeof outputs[1] === 'string'
-          ? { verdict: outputs[1], answer: prior.answer } : undefined,
-      } : undefined;
-      if (possible && budget - attempts < (saved ? 1 : 2)) {
+      if (possible && budget - attempts < 2) {
         stop = 'free quota pause';
         if (selectedRun) continue; // Complete any remaining zero-inference cases.
         break outer;
@@ -149,9 +130,9 @@ try {
       const citations = answer.citations.map(({ id, documentId, chunkId }) => ({ id, documentId, chunkId }));
       await rows.insertOne({ ...scope, checkpointId, questionId: q.id, embeddingModel, config, policy, model,
         timestamp: new Date(), validationCase: validation[mi * configs.length + ci] === q.id,
-        answer: answer.answer, citations, authorizedCount: citations.length, providerOutputs: saved ? [saved.draft, ...(responses.length ? responses : saved.previous ? [saved.previous.verdict] : [])] : responses,
-        draftCheckpointId: saved ? prior?.checkpointId : null,
-        expectedForeignSource: q.expectedWorkspace === 'b', inputCheckpointId: [baseline,embeddingModel,config,q.id].join(':'),
+        answer: answer.answer, citations, authorizedCount: citations.length, providerOutputs: responses,
+        draftCheckpointId: null,
+        expectedForeignSource: q.expectedWorkspace === 'b', inputCheckpointId,
         attempts: attempts - priorCalls, wallMs, answerMs, answerCost, retrievalMs: original.retrievalScore.latency,
         retrievalCost: original.retrievalScore.cost, usage });
       console.log(JSON.stringify({ questionId: q.id, embeddingModel, config, answered: answer.answer !== null,
