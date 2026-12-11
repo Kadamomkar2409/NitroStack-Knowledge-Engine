@@ -96,3 +96,24 @@ Preserves the existing `selectedRun.interimReview` decisions for cases 1–44. E
 | `paraphrase-03` | Pass | 2/2 | English | Quotes `[1, 2]` support middleware running before and after every call. |
 
 **Batch 2 totals:** `12/14` corpus-answerable delivered (`2` coverage misses: `semantic-16`, `paraphrase-02`), `11/12` clearly grounded, `0` clear grounding failures, `1` needs human review (`paraphrase-01`), `19/20` citation refs clearly supported (`1` needs review), `20/20` authorized, `12/12` English.
+
+### Batch 3 (cases 73–86: `paraphrase-04` through `paraphrase-17`)
+
+| Question ID | Decision | Citation refs (supported / total) | Language | Verbatim-quote notes |
+|---|---|---|---|---|
+| `paraphrase-04` | Pass | 2/2 | English | Quotes `[1, 2]` support interceptors reshaping handler results. |
+| `paraphrase-05` | Pass | 3/3 | English | Quote `[1]` supports Zod `inputSchema` validation; `[2, 3]` support pipes validating input. |
+| `paraphrase-06` | Pass | 1/1 | English | Quote `[1]` (`Overview / Ecosystem features / Guards and authentication`) supports built-in API key, JWT, and OAuth 2.1 guards. |
+| `paraphrase-07` | Pass | 1/1 | English | Quote `[1]` (`Quickstart`) supports empty folder to first tool call in about five minutes. |
+| `paraphrase-08` | Pass | 1/1 | English | Two quotes from `[1]` support Starter calculator template and CLI copy/install behavior. |
+| `paraphrase-09` | Pass | 1/1 | English | Quote `[1]` supports `"expression": "15 + 3 = 18"`. |
+| `paraphrase-10` | Fail (`[2]`) | 1/2 supported (`[1]`) | English | Claim 4 adds `"recursively"` (`"registers every imported module recursively"`), which is absent from quote `[2]` (`"registers every imported module"`). `[1]` is supported. |
+| `paraphrase-11` | Pass | 1/1 | English | Two quotes from `[1]` distinguish STDIO for local clients and HTTP `/mcp` for remote/web clients. |
+| `paraphrase-12` | Needs human review (`[1]`) | 0/1 clear, 1 review (`[1]`) | English | Claim 1 asserts development mode `"watches for file changes and recompiles the server"`, but quote `[1]` (`"compiles your code, watches for changes"`) omitted the adjacent sentence `"Saving a file recompiles the server"`; Claim 2 (`localhost:3001`) is supported. |
+| `paraphrase-13` | Pass | 3/3 | English | Quotes `[1, 2, 4]` support `src/index.ts` constructing the app and calling `start()`. |
+| `paraphrase-14` | Pass | 2/2 | English | Quotes `[1, 2]` (`ServerStartOptions` table and `server.start()` example) support `host` and `port` options. |
+| `paraphrase-15` | Fail (`[1]`) | 0/1 supported | English | Claim 2 asserts storing per-request data in fields `"would cause data from one request to be visible to or overwritten by another request"`, which is not stated in quote `[1]` (`"should not keep per-request data in its fields"`). |
+| `paraphrase-16` | Pass | 1/1 | English | Two quotes from `[1]` support `@Injectable()` from `@nitrostack/core` and module provider registration. |
+| `paraphrase-17` | Pass | 2/2 | English | Quotes `[1, 2]` support NitroCloud building and running the server after connecting code. |
+
+**Batch 3 totals:** `14/14` corpus-answerable delivered, `11/14` clearly grounded, `2` failed (`paraphrase-10`, `paraphrase-15`), `1` needs human review (`paraphrase-12`), `19/22` citation refs clearly supported (`2` unsupported, `1` needs review), `22/22` authorized, `14/14` English.
