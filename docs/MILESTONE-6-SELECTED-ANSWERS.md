@@ -50,3 +50,28 @@ The daily counter showed 49 of 50 free requests available at resume. The same se
 Of the 25 new cases, 23 returned cited answers. The two abstentions were `paraphrase-02` and `paraphrase-18`. The worker made 48 free requests at $0 and exited successfully with the lock released. Its one remaining budgeted request was below the two-request reservation for another case. Across the selected cohort, 71 answers were delivered and all 132 returned citations passed the authorization check. Independent quality grading remains pending.
 
 Six questions remain after `multilingual-05`: `multilingual-06` through `multilingual-10` and `cross-tenant-09`. Resume the same selector after the next verified free-quota reset.
+
+## Independent grading of cases 45–100 (frozen `reviewed-claims-v4.1`)
+
+Preserves the existing `selectedRun.interimReview` decisions for cases 1–44. Each remaining case is judged strictly against its verbatim quoted passages (`providerOutputs`) and [MILESTONE-6-SOURCE-REVIEW.md](MILESTONE-6-SOURCE-REVIEW.md), without modifying Atlas checkpoints or frozen `v4.1` data.
+
+### Batch 1 (cases 45–58: `exact-25`, `semantic-01` through `semantic-13`)
+
+| Question ID | Decision | Citation refs (supported / total) | Language | Verbatim-quote notes |
+|---|---|---|---|---|
+| `exact-25` | Pass | 1/1 | English | Quote supports project name propagation into server and widget package names. |
+| `semantic-01` | Fail (`[1, 7]`) | 5/7 supported (`[2, 3, 4, 5, 9]`) | English | Claim 1 asserts `"beneficial for enterprise development"` and Claim 10 asserts `"validates the dependency graph at startup"`; both clauses appear in adjacent passage sentences omitted from quotes `[1]` and `[7]`. |
+| `semantic-02` | Pass | 2/2 | English | Quotes `[1, 2]` support middleware before/after tracing and timing. |
+| `semantic-03` | Pass | 2/2 | English | Quotes `[1, 2]` support interceptors reshaping, masking, and caching results. |
+| `semantic-04` | Pass | 2/2 | English | Quotes `[1, 2]` support pipes transforming and validating input before handler. |
+| `semantic-05` | Pass | 2/2 | English | Quotes `[1, 2]` support exception filters turning thrown errors into consistent responses. |
+| `semantic-06` | Pass | 2/2 | English | Quotes `[1, 2]` support guards and built-in API key, JWT, and OAuth 2.1 auth. |
+| `semantic-07` | Pass | 1/1 | English | Quote `[1]` supports `Connect Your Coding Agent` covering Cursor and Copilot. |
+| `semantic-08` | Pass | 2/2 | English | Quotes `[1, 2]` support `npx @nitrostack/cli init` without global install. |
+| `semantic-09` | Pass | 1/1 | English | Quote `[1]` supports `npm start` serving HTTP at `localhost:3000/mcp`. |
+| `semantic-10` | Pass | 1/1 | English | Three quotes from `[1]` (`Call your first tool`) support curl, NitroStudio, and Cursor steps. |
+| `semantic-11` | Pass | 2/2 | English | Quotes `[1, 2]` support `CalculatorTools`, `@Tool` via `ToolDecorator`, and `npm start` reload. |
+| `semantic-12` | Pass | 1/1 | English | Quote `[1]` supports capability discovery (`tools`, `resources`, `prompts`). |
+| `semantic-13` | Needs human review (`[1]`) | 2/3 clear (`[2, 4]`), 1 review (`[1]`) | English | Claim 1 asserts Guards run `"before the tool's handler logic"`, but quote `[1]` only states `"Guards decide whether the call may run at all"` without the pipeline-order lead-in; Claims 2–4 are supported by `[1, 2, 4]`. |
+
+**Batch 1 totals:** `14/14` corpus-answerable delivered, `12/14` clearly grounded, `1` failed (`semantic-01`), `1` needs human review (`semantic-13`), `26/29` citation refs clearly supported (`2` unsupported, `1` needs review), `29/29` authorized, `14/14` English.
