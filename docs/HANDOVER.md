@@ -95,6 +95,8 @@ The setup script defines a 1,024-dimensional cosine vector index and a lexical i
 
 **M6 status: complete, results reported, failures under root-cause analysis.** Baseline run `ca5f4ad2677245b6abb2ee8e`: 1,200 retrieval measurements, 12 reports and 94 historical answers. Selected answer run `ca5f4ad2677245b6abb2ee8e-reviewed-claims-v4.1` (`voyage-4-lite` / `Hybrid + rerank-3-lite`): **100/100 distinct cases checkpointed, 76 delivered answers, 24 abstentions, 138/138 returned citations authorized**, `lastStop: "awaiting independent grading"`, and worker lock released (`allLocks: 0`). No mentor-defined numerical targets; Milestone 6 is reported as measured results only.
 
+> **Branch & policy record:** The `reviewed-claims-v4.1` results stay frozen in Atlas and on `handover` as the official M6 record. Minimal root-cause fixes live on the `fix-m6-failures` branch (`CONFIDENCE_THRESHOLD` remains `0.55`, with `cross-tenant-03` recorded as safe conservative gating). Any `v4.2` run on `fix-m6-failures` is tuned against the same 100 questions, so it is a verification rerun rather than an independent held-out test.
+
 ### Final measured results (Milestone 6)
 
 | Area | Metric and source | Result (`measured, no target`) |
