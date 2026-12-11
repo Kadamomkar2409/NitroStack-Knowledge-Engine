@@ -17,8 +17,15 @@ const mode = process.argv[2];
 const selectedRun = mode === '--selected';
 const target = { embeddingModel: 'voyage-4-lite', config: 'Hybrid + rerank-3-lite' };
 assert.ok(mode === '--validate' || mode === '--continue' || selectedRun);
-assert.deepEqual(process.argv.slice(3), selectedRun ? [target.embeddingModel, target.config] : [],
-  'Supply the approved embedding model and configuration exactly.');
+const rest = process.argv.slice(3);
+assert.ok(selectedRun
+  ? (rest[0] === target.embeddingModel && rest[1] === target.config &&
+     (rest.length === 2 || (rest.length === 4 && rest[2] === '--only' && rest[3].trim().length > 0)))
+  : rest.length === 0,
+  'Supply the approved embedding model and configuration exactly (with optional --only ids for --selected).');
+const onlyIds = selectedRun && rest[2] === '--only'
+  ? new Set(rest[3].split(',').map(s => s.trim()).filter(Boolean))
+  : null;
 const model = process.env.LLM_MODEL;
 assert.ok(model && model.endsWith(':free'), 'A configured free answer model is required.');
 const inputs = ['backend/core', 'eval/milestone-6-questions.json', 'scripts/evaluation-evidence.ts', 'scripts/evaluate-reviewed-answers.ts'];
@@ -27,6 +34,11 @@ const inputTree = execFileSync('git', ['ls-tree', 'HEAD', '--', ...inputs], { en
 const sourceRevision = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
 const labels: { id: string; query: string; expectedWorkspace?: string }[] = JSON.parse(await readFile(
   new URL('../eval/milestone-6-questions.json', import.meta.url), 'utf8'));
+if (onlyIds) {
+  const known = new Set(labels.map(q => q.id));
+  assert.ok(onlyIds.size > 0, 'Supply at least one question ID for --only.');
+  for (const id of onlyIds) assert.ok(known.has(id), `Unknown question ID: ${id}`);
+}
 const models = ['voyage-4-lite', 'voyage-4', 'voyage-4-large'];
 const configs = ['Vector', 'Hybrid', 'Hybrid + rerank-3-lite', 'Hybrid + rerank-3'];
 // Fixed before generation: each configuration, five question families, a missing
@@ -98,7 +110,8 @@ try {
   let stop = 'cached evidence exhausted';
   outer: for (const [mi, embeddingModel] of models.entries()) for (const [ci, config] of configs.entries()) {
     if (selectedRun && (embeddingModel !== target.embeddingModel || config !== target.config)) continue;
-    const selected = mode === '--validate' ? labels.filter(q => q.id === validation[mi * configs.length + ci]) : labels;
+    const selected = mode === '--validate' ? labels.filter(q => q.id === validation[mi * configs.length + ci])
+      : onlyIds ? labels.filter(q => onlyIds.has(q.id)) : labels;
     for (const q of selected) {
       const checkpointId = [runId, embeddingModel, config, q.id].join(':');
       if (await rows.findOne({ ...scope, checkpointId }, { projection: { _id: 1 } })) continue;
@@ -141,7 +154,10 @@ try {
   }
   if (mode === '--validate' && stop !== 'free quota pause') stop = 'awaiting independent validation';
   const completed = await rows.countDocuments({ ...scope, ...(selectedRun ? target : {}), questionId: { $exists: true } });
-  if (selectedRun && completed === labels.length) stop = 'awaiting independent grading';
+  if (selectedRun) {
+    if (completed === labels.length) stop = 'awaiting independent grading';
+    else if (onlyIds && stop !== 'free quota pause') stop = 'subset complete';
+  }
   const prefix = selectedRun ? 'selectedRun.' : '';
   await rows.updateOne(manifest, { $set: { [prefix+'lastStop']: stop, [prefix+'lastChecked']: new Date(), [prefix+'completed']: completed } });
   console.log(JSON.stringify({ runId, stop, attempts, completed }));
