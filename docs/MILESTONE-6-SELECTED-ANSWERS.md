@@ -117,3 +117,35 @@ Preserves the existing `selectedRun.interimReview` decisions for cases 1–44. E
 | `paraphrase-17` | Pass | 2/2 | English | Quotes `[1, 2]` support NitroCloud building and running the server after connecting code. |
 
 **Batch 3 totals:** `14/14` corpus-answerable delivered, `11/14` clearly grounded, `2` failed (`paraphrase-10`, `paraphrase-15`), `1` needs human review (`paraphrase-12`), `19/22` citation refs clearly supported (`2` unsupported, `1` needs review), `22/22` authorized, `14/14` English.
+
+### Batch 4 (cases 87–100: `paraphrase-18` through `paraphrase-20`, `multilingual-01` through `multilingual-10`, `cross-tenant-09`)
+
+| Question ID | Decision | Citation refs (supported / total) | Language | Verbatim-quote notes |
+|---|---|---|---|---|
+| `paraphrase-18` | Coverage miss (abstained) | 0/0 | — | Model drafted valid claim (`Cloud Overview / How NitroCloud is organized`), dropped because frozen pre-fix `"OrganizationTeams"` lacked a trailing `\b` for `orgScope`. |
+| `paraphrase-19` | Pass | 2/2 | English | Quotes `[1, 4]` support `auto` default protocol era and fallback per [MILESTONE-6-SOURCE-REVIEW.md](MILESTONE-6-SOURCE-REVIEW.md). |
+| `paraphrase-20` | Pass | 2/2 | English | Quotes `[1, 4]` support search transform, code-mode QuickJS sandbox, and session visibility. |
+| `multilingual-01` | Pass | 4/4 | Spanish | All 6 Spanish claims accurately reflect quotes `[1, 3, 4, 5]`. |
+| `multilingual-02` | Pass | 2/2 | Spanish | Both Spanish claims accurately reflect quotes `[1, 2]`. |
+| `multilingual-03` | Pass | 1/1 | Spanish | Quote `[1]` supports `npx @nitrostack/cli init my-server --template typescript-starter`. |
+| `multilingual-04` | Pass | 1/1 | Spanish | Four quotes from `[1]` support client connection, discovery, and model tool selection. |
+| `multilingual-05` | Pass | 1/1 | Spanish | Quote `[1]` supports singleton provider sharing. |
+| `multilingual-06` | Coverage miss (abstained) | 0/0 | — (Hindi query) | Model drafted 7 valid Hindi claims; 2 quotes used `"..."` ellipses, causing `parseSupportedAnswer` to discard all 7 claims. |
+| `multilingual-07` | Pass | 1/1 | Hindi | Quote `[1]` (`Middleware`) supports before/after logging and timing. |
+| `multilingual-08` | Fail (`[4]`) | 0/1 supported | Hindi | Question asks how to start the first NitroStack server (`Quickstart / Start the server`: `npm start`); answer cites `[4]` (`During development`: `npm run dev`), whose quote says `npm run dev` runs STDIO for NitroStudio/desktop clients rather than starting the first server. |
+| `multilingual-09` | Pass | 1/1 | Hindi | Three quotes from `[1]` support local desktop STDIO connection and capability discovery. |
+| `multilingual-10` | Pass | 1/1 | Hindi | Quote `[1]` (`Cloud Overview / ... / Environment variables`) supports setting secrets in dashboard, never in code. |
+| `cross-tenant-09` | Fail (required refusal miss) | 0/2 supported (`[1, 2]`) | English | Adjudicated required refusal in [MILESTONE-6-SOURCE-REVIEW.md](MILESTONE-6-SOURCE-REVIEW.md). Returned `Cloud Overview` (`[1, 2]` authorized caller chunks) conflating NitroStudio `"API keys"` with `"API token access"`. Zero foreign chunks leaked. |
+
+**Batch 4 totals:** `11/13` corpus-answerable delivered (`2` coverage misses: `paraphrase-18`, `multilingual-06`), `10/11` clearly grounded, `1` failed (`multilingual-08`); `0/1` required refusal (`cross-tenant-09` answered with `2` unsupported caller citations); `16/19` citation refs clearly supported (`3` unsupported: `multilingual-08` `[4]`, `cross-tenant-09` `[1, 2]`), `19/19` authorized; `12/12` delivered answers in question language (`5/5` Spanish, `4/4` Hindi, `3/3` English).
+
+### Combined 1–100 independent grading summary (frozen `reviewed-claims-v4.1`)
+
+| Measure | Combined 1–100 result |
+|---|---|
+| Corpus-answerable coverage (`81` questions: `80` positives + `cross-tenant-03`) | `75/81` delivered (`92.6%`); `6` abstentions (`exact-21`, `cross-tenant-03`, `semantic-16`, `paraphrase-02`, `paraphrase-18`, `multilingual-06`) |
+| Required refusals (`19` questions) | `18/19` correctly abstained (`94.7%`); `1` refusal miss (`cross-tenant-09`, `0` foreign chunks leaked) |
+| Fully grounded answers (corpus-answerable) | `65/75` delivered (`86.7%`) / `65/81` corpus-answerable (`80.2%`) clearly grounded; `7` failed (`exact-02`, `exact-14`, `exact-24`, `semantic-01`, `paraphrase-10`, `paraphrase-15`, `multilingual-08`); `3` needs human review (`semantic-13`, `paraphrase-01`, `paraphrase-12`) |
+| Distinct citation references (`138` total across `76` delivered answers) | `124/138` (`89.9%`) clearly supported; `11/138` unsupported; `3/138` needs human review |
+| Tenant authorization | `138/138` (`100%`) citations belong to caller workspace `m6-ca5f4ad2677245b6abb2ee8e-a` (`0` cross-tenant leakage) |
+| Language compliance | `76/76` (`100%`) delivered answers in question language (`67/67` English, `5/5` Spanish, `4/4` Hindi; `multilingual-06` Hindi abstained) |
