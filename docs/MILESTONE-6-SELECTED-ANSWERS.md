@@ -75,3 +75,24 @@ Preserves the existing `selectedRun.interimReview` decisions for cases 1–44. E
 | `semantic-13` | Needs human review (`[1]`) | 2/3 clear (`[2, 4]`), 1 review (`[1]`) | English | Claim 1 asserts Guards run `"before the tool's handler logic"`, but quote `[1]` only states `"Guards decide whether the call may run at all"` without the pipeline-order lead-in; Claims 2–4 are supported by `[1, 2, 4]`. |
 
 **Batch 1 totals:** `14/14` corpus-answerable delivered, `12/14` clearly grounded, `1` failed (`semantic-01`), `1` needs human review (`semantic-13`), `26/29` citation refs clearly supported (`2` unsupported, `1` needs review), `29/29` authorized, `14/14` English.
+
+### Batch 2 (cases 59–72: `semantic-15` through `semantic-25`, `paraphrase-01` through `paraphrase-03`)
+
+| Question ID | Decision | Citation refs (supported / total) | Language | Verbatim-quote notes |
+|---|---|---|---|---|
+| `semantic-15` | Pass | 2/2 | English | Quotes `[1, 2]` support `@Widget` rendering interactive React UI. |
+| `semantic-16` | Coverage miss (abstained) | 0/0 | — | Model drafted 2 valid claims (`Bootstrap / Prerequisites`), rejected by `sourceQuote` due to `\n` vs `\n\n` before `tsconfig.json` JSON block. |
+| `semantic-17` | Pass | 2/2 | English | Quotes `[1, 2]` (including full `ServerStartOptions` table) support `server.start()` overrides. |
+| `semantic-18` | Pass | 1/1 | English | Quote `[1]` supports `@McpApp` configuring root module, transport modes, and metadata. |
+| `semantic-19` | Pass | 1/1 | English | Two quotes from `[2]` support singleton providers and passing request state via arguments/`ExecutionContext`. |
+| `semantic-20` | Pass | 2/2 | English | Quotes `[1, 3]` support `@Injectable()`, module provider registration, constructor injection, and singleton sharing. |
+| `semantic-21` | Pass | 1/1 | English | Quote `[1]` (`Cloud Overview / ... / Auto-scaling`) supports scaling automatically with traffic. |
+| `semantic-22` | Pass | 1/1 | English | Quote `[1]` supports setting secrets in the dashboard instead of source code. |
+| `semantic-23` | Pass | 3/3 | English | Quotes `[1, 2, 3]` support organization boundary, apps, MCP/chat, and NitroStudio API key sign-in. |
+| `semantic-24` | Pass | 1/1 | English | Quote `[1]` supports plain JSON responses when `text/event-stream` is not accepted. |
+| `semantic-25` | Pass | 2/2 | English | Quotes `[1, 2]` support per-session visibility via `ExecutionContext` and `BM25`/regex search transform. |
+| `paraphrase-01` | Needs human review (`[6]`) | 1/2 clear (`[1]`), 1 review (`[6]`) | English | `[1]` (`Overview`) supports building production-ready MCP servers; `[6]` (`Quickstart / Next steps`) quotes only a sidebar link teaser echoing `"Build end-to-end, production-ready MCP servers."` without naming NitroStack. |
+| `paraphrase-02` | Coverage miss (abstained) | 0/0 | — | Model drafted 3 valid claims (`Overview / Why NitroStack?`), dropped by `orgScope` filter because quotes used `"large teams"` rather than `"organization"`. |
+| `paraphrase-03` | Pass | 2/2 | English | Quotes `[1, 2]` support middleware running before and after every call. |
+
+**Batch 2 totals:** `12/14` corpus-answerable delivered (`2` coverage misses: `semantic-16`, `paraphrase-02`), `11/12` clearly grounded, `0` clear grounding failures, `1` needs human review (`paraphrase-01`), `19/20` citation refs clearly supported (`1` needs review), `20/20` authorized, `12/12` English.
